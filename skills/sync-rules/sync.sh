@@ -6,7 +6,7 @@
 # repo, and checks that each Next.js app's eslint config imports it.
 #
 # Usage:
-#   sync.sh [--check] [--parts "code security git writing ..."] <repo dir or AGENTS.md>...
+#   sync.sh [--check] [--parts "quality code security git writing ..."] <repo dir or AGENTS.md>...
 #
 #   --parts   Parts for the block. Required the first time. Later runs read
 #             them from the block's marker, and --parts replaces them.
@@ -17,7 +17,7 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 parts_dir="$here/../standards/rules"
 lint_src="$here/../standards/lint/ui-library.mjs"
-order=(next code ui security git writing prds convex)
+order=(quality next code ui security deploy git writing prds convex)
 begin_tag='<!-- BEGIN:ai-tools-rules'
 end_tag='<!-- END:ai-tools-rules -->'
 next_begin='<!-- BEGIN:nextjs-agent-rules -->'

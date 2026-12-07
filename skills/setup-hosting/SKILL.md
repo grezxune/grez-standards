@@ -128,6 +128,8 @@ vercel link
 
 **If already linked** (`.vercel/project.json` exists), skip this step.
 
+**Build command:** set it up the way `../standards/rules/deploy.md` describes. `vercel.json` runs `bun run build:vercel`, which deploys Convex first with `CONVEX_DEPLOY_KEY`, and Phase 5 adds the production deployment's deploy key to the Production environment.
+
 ---
 
 ### Phase 5: Environment Variables

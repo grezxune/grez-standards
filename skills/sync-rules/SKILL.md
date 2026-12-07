@@ -8,7 +8,7 @@ description: Copies the shared rules into a project's AGENTS.md and keeps them c
 Each project carries the shared rules in a block of its root `AGENTS.md`, so anyone who runs an agent in the repo follows them, with or without my setup. `sync.sh` in this folder writes that block from `../standards/rules/`, word for word, so every project's copy matches the source:
 
 ```markdown
-<!-- BEGIN:ai-tools-rules code ui security git writing prds -->
+<!-- BEGIN:ai-tools-rules quality code ui security git writing prds -->
 ...
 <!-- END:ai-tools-rules -->
 ```
@@ -17,14 +17,17 @@ The marker names the block's parts. Everything outside the block belongs to the 
 
 ## Parts
 
-`code`, `security`, `git`, and `writing` go in every repo. Add each of these that applies:
+`quality`, `code`, `security`, `git`, and `writing` go in every repo. Add each of these that applies:
 
 | Part | Applies when |
 |---|---|
 | `next` | The repo has a Next.js app. |
 | `ui` | The repo has UI. |
+| `deploy` | The repo deploys to Vercel. |
 | `prds` | The repo has `prds/`. |
 | `convex` | The repo uses Convex and has `docs/convex.md`. |
+
+The `quality` part asks each PRD for a Quality section. When a repo with `prds/README.md` gets the part, add that section to its template from `../prd/SKILL.md`.
 
 ## Update a repo that has the block
 

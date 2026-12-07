@@ -9,7 +9,7 @@ My defaults for web apps. A repo's own `AGENTS.md` replaces them.
 
 ## Default stack
 
-A new project starts here unless I say otherwise.
+The new-project interview picks each project's stack from its use cases, with `../new-project/stacks.md`. These are the defaults it starts from.
 
 - Next.js App Router, on bun.
 - Convex for data and file storage.
@@ -23,7 +23,8 @@ The rules live in `rules/`, one file per part, written for any contributor. `../
 
 In a repo with no `AGENTS.md`, read every part that applies before writing code:
 
-- `rules/code.md`, `rules/security.md`, `rules/git.md`, and `rules/writing.md`: every repo.
+- `rules/quality.md`, `rules/code.md`, `rules/security.md`, `rules/git.md`, and `rules/writing.md`: every repo. `../audit/SKILL.md` scores an app against the quality bar.
 - `rules/next.md`: a Next.js app.
+- `rules/deploy.md`: an app deployed on Vercel. It says where checks, deploy steps, scheduled work, and backups run.
 - `rules/ui.md`: any UI. Copy `lint/ui-library.mjs` to the repo's `eslint/` folder and spread `uiLibrary()` in each app's eslint config.
 - `rules/prds.md` and `rules/convex.md` point at project docs. A repo without those docs uses `../prd/SKILL.md` and `../convex/SKILL.md` instead.
