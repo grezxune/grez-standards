@@ -1,0 +1,71 @@
+---
+name: sync-rules
+description: Copies the shared rules into a project's AGENTS.md and keeps them current. Use to add the rules to an existing repo, to update a repo after the rules change, or to find repos whose rules are behind.
+---
+
+# Sync rules
+
+Each project carries the shared rules in a block of its root `AGENTS.md`, so anyone who runs an agent in the repo follows them, with or without my setup. `sync.sh` in this folder writes that block from `../standards/rules/`, word for word, so every project's copy matches the source:
+
+```markdown
+<!-- BEGIN:ai-tools-rules code ui security git writing prds -->
+...
+<!-- END:ai-tools-rules -->
+```
+
+The marker names the block's parts. Everything outside the block belongs to the project: its title, stack, notes, and its own rules. A project rule wins over a block rule when the two conflict.
+
+## Parts
+
+`code`, `security`, `git`, and `writing` go in every repo. Add each of these that applies:
+
+| Part | Applies when |
+|---|---|
+| `next` | The repo has a Next.js app. |
+| `ui` | The repo has UI. |
+| `prds` | The repo has `prds/`. |
+| `convex` | The repo uses Convex and has `docs/convex.md`. |
+
+## Update a repo that has the block
+
+1. Run `sync.sh <repo>`.
+2. Delete every rule from `retired.md` that appears in the repo's agent files, inside or outside the block.
+3. Show me the diff.
+
+## Add the block to a repo
+
+1. Read the repo's agent files: the root `AGENTS.md`, `CLAUDE.md`, and `CONTRIBUTING.md`, and every `AGENTS.md` or `CLAUDE.md` under `apps/` and `packages/`.
+2. When `CLAUDE.md` holds rules of its own, move them into `AGENTS.md`, with `git mv CLAUDE.md AGENTS.md` when there is no `AGENTS.md` yet so the history follows. Leave `CLAUDE.md` as the single line `@AGENTS.md`.
+3. Run `sync.sh --parts "<parts>" <repo>`. It puts the block at the end of `AGENTS.md`, ahead of a closing Next.js block, and creates `CLAUDE.md` as `@AGENTS.md` when there is none.
+4. Sort every line outside the block, in every agent file:
+   - A **copy** says what a block rule says, in any wording. Delete it. When it also carries a project detail, such as a file path or a boundary the shared rule leaves out, keep that detail as a project line.
+   - A **retired** rule matches `retired.md`. Delete it.
+   - An **override** contradicts a block rule. Check the code for which one is true today, then ask me which one wins and keep the winner: the project line, or nothing.
+   - Everything else is the project's own. Keep it. A project rule that is stricter than a shared one and would fit every repo goes on a list for me, as a candidate for the shared set.
+
+   Delete a section heading once nothing is left under it.
+5. Each app's own `AGENTS.md` keeps only what applies to that app. Agents load the root file from any folder in the repo, so the root block covers every app.
+6. Delete every rule from `retired.md` that appears in the repo's agent memory.
+
+## The lint rule
+
+With the `ui` part, `sync.sh` also copies `../standards/lint/ui-library.mjs` to `eslint/ui-library.mjs` in the repo, and reports each Next.js app whose eslint config does not import it. Wire each one:
+
+1. Spread `uiLibrary()` from that file into the app's `eslint.config.mjs`, after the Next.js configs.
+2. Delete the app's own rules for `className`, `style`, CSS imports, class helpers, and browser dialogs. Move what was project-specific into `uiLibrary()`'s options: exempt files, the library's class helper, extra selectors or import bans.
+3. Run the app's lint. When screens still style themselves, wiring them is the move onto the library, a change of its own. Tell me how many files fail, and leave that app unwired until I say. `sync.sh --check` keeps reporting it until then.
+
+## Find repos that are behind
+
+`sync.sh --check <repo>...` writes nothing. It prints each block or lint file that is missing or stale, and each app whose lint skips the shared file, and exits 1 if any is.
+
+## Change the shared rules
+
+Edit `../standards/rules/`, then run the sync on each repo. When a rule leaves a part, add it to `retired.md` in the same commit, so the next sync of every repo deletes its old copies too.
+
+## Done when
+
+- `sync.sh --check <repo>` passes.
+- No agent file in the repo has a copy, a retired rule, or an override I did not pick.
+- `CLAUDE.md` is `@AGENTS.md`, or imports it.
+- The change follows the repo's own process: its branch, its changelog, its pull request. Commit only when I ask.
