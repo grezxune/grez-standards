@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The README banner shows the current Grez Studios logo: the GS mark on its watercolor wash, the drawn wordmark, and the brand's Night, Lagoon, Chakra Petch, and Bai Jamjuree.
 - The global rules send every AWS change through `aws-kit`. AWS's own skills and MCP server are for docs and reading.
 - Skills that other tools install through the `~/.claude/skills` link, such as the AWS Agent Toolkit's and the Sentry CLI's, stay out of the repo through `.gitignore`. One pattern covers every `aws-*` folder except `aws-kit`, so new toolkit skills stay out too.
 - The global rules say `/dev/ui` is each component's spec, and that every app ships a light and a dark theme that follows the device's setting until the user picks one.
