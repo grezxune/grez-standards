@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The global rules send every AWS change through `aws-kit`. AWS's own skills and MCP server are for docs and reading.
+- Skills that other tools install through the `~/.claude/skills` link, such as the AWS Agent Toolkit's and the Sentry CLI's, stay out of the repo through `.gitignore`. One pattern covers every `aws-*` folder except `aws-kit`, so new toolkit skills stay out too.
+- The global rules say `/dev/ui` is each component's spec, and that every app ships a light and a dark theme that follows the device's setting until the user picks one.
 - `new-project` starts with an interview about what the app does: its roles, use cases, data, surfaces, and constraints. It then recommends a stack and layout for that app from `stacks.md`, which says when Postgres on Supabase beats the Convex default, which costs to design for with each, and which apps a monorepo holds. The approved choices go in the project's `docs/stack.md` with their reasons, and the interview becomes the first draft PRD.
 - The `deploy` part says where work runs that a CI pipeline or a scheduled workflow would do: checks in the project's `check` script before each push, deploy steps in the Vercel build (Convex first, failing the build when it can't), scheduled work in Convex crons or Vercel Cron, background work in Convex scheduled functions or `after()`, and backups in the database host's scheduled backups. The global rules point at it, `setup-hosting` sets the build command from it, and the audit checks it.
 - Every app holds a quality bar: 9 or higher out of 10 in security, reliability, performance, infrastructure, maintainability, and design. `quality.md` scores each area by its worst open finding and says when an agent fixes a gap and when it asks. The sync carries it into every project as the `quality` part, the global rules point at it, and each PRD gets a Quality section.
