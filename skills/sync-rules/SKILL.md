@@ -60,7 +60,7 @@ With the `ui` part, `sync.sh` also copies `../standards/lint/ui-library.mjs` to 
 
 ## Find repos that are behind
 
-`sync.sh --check <repo>...` writes nothing. It prints each block or lint file that is missing or stale, and each app whose lint skips the shared file, and exits 1 if any is.
+`sync.sh --check <repo>...` writes nothing. It prints each block or lint file that is missing or stale, and each app whose lint skips the shared file, and exits 1 if any is. A folder that only groups projects, such as `clients/jacoby`, stands for the projects inside it, so `sync.sh --check ~/code/grez-studios/*/*` checks every repo.
 
 ## Change the shared rules
 

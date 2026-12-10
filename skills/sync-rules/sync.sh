@@ -12,6 +12,10 @@
 #             them from the block's marker, and --parts replaces them.
 #   --check   Write nothing. Print each file that is missing or stale, and
 #             each app whose lint skips ui-library.mjs, and exit 1 if any is.
+#
+# A folder that only groups projects, such as clients/jacoby, stands for the
+# folders inside it. --check skips files other than AGENTS.md. So a glob such
+# as ~/code/grez-studios/*/* reaches every repo.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -24,7 +28,7 @@ next_begin='<!-- BEGIN:nextjs-agent-rules -->'
 next_end='<!-- END:nextjs-agent-rules -->'
 
 usage() {
-  sed -n '2,15s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
+  sed -n '2,18s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
   exit 2
 }
 
@@ -43,6 +47,37 @@ while [ $# -gt 0 ]; do
   shift
 done
 [ ${#targets[@]} -gt 0 ] || usage
+
+# True for a folder that looks like a project: it has .git, AGENTS.md, or
+# package.json.
+is_project() {
+  [ -e "$1/.git" ] || [ -e "$1/AGENTS.md" ] || [ -e "$1/package.json" ]
+}
+
+# True for a folder that only groups projects: not a project itself, with a
+# project among the folders inside it.
+groups_projects() {
+  local child
+  [ -d "$1" ] && ! is_project "$1" || return 1
+  for child in "$1"/*/; do
+    is_project "${child%/}" && return 0
+  done
+  return 1
+}
+
+# Adds a target to `expanded`, or the folders inside it when it groups projects.
+expand_target() {
+  local target="${1%/}" child
+  if groups_projects "$target"; then
+    for child in "$target"/*/; do expand_target "$child"; done
+  else
+    expanded+=("$target")
+  fi
+}
+
+expanded=()
+for target in "${targets[@]}"; do expand_target "$target"; done
+targets=("${expanded[@]}")
 
 # Prints the named parts in canonical order, failing on an unknown name.
 canonical_parts() {
@@ -91,6 +126,8 @@ count_of() {
 
 status=0
 for target in "${targets[@]}"; do
+  # A glob picks up loose files, such as PRDs, that are not projects.
+  if [ $check -eq 1 ] && [ -f "$target" ] && [ "$(basename "$target")" != "AGENTS.md" ]; then continue; fi
   if [ -d "$target" ]; then file="$target/AGENTS.md"; else file="$target"; fi
   dir="$(dirname "$file")"
   if [ ! -d "$dir" ]; then

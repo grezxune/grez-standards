@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `sync.sh` reads a folder that only groups projects, such as `clients/jacoby`, as the projects inside it, and `--check` skips loose files. So `sync.sh --check ~/code/grez-studios/*/*`, the README's example now, reaches every repo in the sorted code folder.
 - The global rules clean up after a merge: delete the branch on origin and locally, and remove its worktree with `git worktree remove`. Git keeps a worktree that has uncommitted work, and the agent reports it.
 - The README banner shows the current Grez Studios logo: the GS mark on its watercolor wash, the drawn wordmark, and the brand's Night, Lagoon, Chakra Petch, and Bai Jamjuree.
 - The global rules send every AWS change through `aws-kit`. AWS's own skills and MCP server are for docs and reading.
