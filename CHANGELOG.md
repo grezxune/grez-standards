@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 (2026-12-11)
+
+The first numbered version of the shared rules. Blocks synced before it read as unversioned.
+
+- The `authorization` part sets one pattern for apps where people hold roles. Code checks a named permission from one catalog, never a role. One helper reads the caller from the session, and public functions take no caller id. Every public function goes through gateway builders that declare the action it needs, and records are checked by `.all`, `.own`, and `.assigned` scope, with a refused record reading as not found. One function changes roles, with a last-owner guard and an audit row. Tokens narrow a person's permissions, and a matrix test calls every public function as each role. `skills/convex/authorization.md` is the reference build, the `convex` skill drops caller-id arguments for it, and the audit's security rubric checks it.
+- `VERSION` numbers the shared rules. `sync.sh` writes it into each block's marker and header, so every project shows which rules it has.
+- `bin/ai-tools` keeps every project current. It tracks projects in a registry outside this repo (`discover`, `add`, `remove`), shows each one's version on its default branch and its open sync pull request (`status`), syncs projects through pull requests from a temporary worktree without touching their checkouts (`sync --pr`), and checks each one against the rules it carries (`audit`, with `--deep` for the full audit skill). `scripts/install.sh` links it into `~/.local/bin`.
+- `skills/audit/conform.sh` checks a project against each rule it carries, statically, in seconds. `collect.sh` saves its output as `conform.txt` for the rubrics.
+
+### Before numbered versions
 
 - `sync.sh` reads a folder that only groups projects, such as `clients/jacoby`, as the projects inside it, and `--check` skips loose files. So `sync.sh --check ~/code/grez-studios/*/*`, the README's example now, reaches every repo in the sorted code folder.
 - The global rules clean up after a merge: delete the branch on origin and locally, and remove its worktree with `git worktree remove`. Git keeps a worktree that has uncommitted work, and the agent reports it.

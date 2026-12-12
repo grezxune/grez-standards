@@ -1,0 +1,738 @@
+#!/usr/bin/env bash
+# Checks a project against the shared rules its AGENTS.md block carries.
+# Static checks only: no build, no tests, no network, and no writes to the
+# project. It finishes in a few seconds on a large repo.
+#
+# Usage:
+#   conform.sh [--parts "<parts>"] <repo>
+#
+#   --parts   Parts to check, such as "quality code security git writing".
+#             By default they come from the ai-tools-rules block in the
+#             repo's AGENTS.md. With no block, the always-on parts are
+#             checked and the block is reported missing.
+#
+# Each result is one line, "<STATUS> <check-id>  <detail>", where STATUS is
+# PASS, WARN, FAIL or SKIP. A SUMMARY line comes last. The exit status is 0
+# with no FAIL, 1 with any FAIL, and 2 on a usage error.
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+self="$here/$(basename "${BASH_SOURCE[0]}")"
+tools="$(cd "$here/../.." && pwd -P)"
+usage() {
+  if [ "${1:-2}" = 0 ]; then
+    sed -n '2,16s/^# \{0,1\}//p' "$self"
+  else
+    sed -n '2,16s/^# \{0,1\}//p' "$self" >&2
+  fi
+  exit "${1:-2}"
+}
+
+# The parts sync.sh knows, in its order, and the ones every project carries.
+known="quality next code ui security authorization deploy git writing prds convex"
+always="quality code security git writing"
+
+parts_arg=""
+have_parts=0
+repo=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --parts) [ $# -ge 2 ] || usage; parts_arg="$2"; have_parts=1; shift 2 ;;
+    --parts=*) parts_arg="${1#--parts=}"; have_parts=1; shift ;;
+    -h|--help) usage 0 ;;
+    -*) echo "unknown option: $1" >&2; usage ;;
+    *) [ -z "$repo" ] || usage; repo="$1"; shift ;;
+  esac
+done
+[ -n "$repo" ] || usage
+[ -d "$repo" ] || { echo "no such folder: $repo" >&2; exit 2; }
+repo="$(cd "$repo" && pwd -P)"
+cd "$repo"
+today="$(date +%F)"
+
+# The block marker names the parts, after an optional version such as v1.0.0.
+set -f
+marker="$(awk 'index($0, "<!-- BEGIN:ai-tools-rules") == 1 { print; exit }' AGENTS.md 2>/dev/null || true)"
+version="none"
+block_parts=""
+if [ -n "$marker" ]; then
+  version="unversioned"
+  words="${marker#<!-- BEGIN:ai-tools-rules}"
+  words="${words%%-->*}"
+  for w in $words; do
+    case "$w" in
+      v[0-9]*) version="$w" ;;
+      *) block_parts="$block_parts $w" ;;
+    esac
+  done
+fi
+if [ $have_parts -eq 1 ]; then
+  wanted="$parts_arg"
+  for w in $wanted; do
+    case " $known " in
+      *" $w "*) ;;
+      *) echo "unknown part: $w (known: $known)" >&2; exit 2 ;;
+    esac
+  done
+elif [ -n "$block_parts" ]; then
+  wanted="$block_parts"
+else
+  wanted="$always"
+fi
+parts=""
+for k in $known; do
+  case " $wanted " in *" $k "*) parts="$parts $k" ;; esac
+done
+parts="${parts# }"
+set +f
+if [ $have_parts -eq 1 ] && [ -z "$parts" ]; then
+  echo "--parts names no part" >&2
+  usage
+fi
+carries() { case " $parts " in *" $1 "*) return 0 ;; esac; return 1; }
+
+npass=0 nwarn=0 nfail=0 nskip=0
+# emit <status> <check-id> <detail>
+emit() {
+  printf '%-4s %s  %s\n' "$1" "$2" "$3"
+  case "$1" in
+    PASS) npass=$((npass + 1)) ;;
+    WARN) nwarn=$((nwarn + 1)) ;;
+    FAIL) nfail=$((nfail + 1)) ;;
+    SKIP) nskip=$((nskip + 1)) ;;
+  esac
+}
+
+# Joins the lines on stdin with commas, five at most, then "and N more".
+paths() {
+  awk 'NF { n++; if (n <= 5) s = s (n > 1 ? ", " : "") $0 }
+    END { if (n > 5) s = s ", and " (n - 5) " more"; print s }'
+}
+count() { awk 'NF { n++ } END { print n + 0 }'; }
+
+# json <file> <expression>: prints a value computed from a JSON file as `d`,
+# or nothing when the file is missing or isn't JSON.
+json() {
+  [ -f "$1" ] || return 0
+  JSON_FILE="$1" JSON_EXPR="$2" bun -e '
+    let d;
+    try { d = JSON.parse(require("fs").readFileSync(process.env.JSON_FILE, "utf8")); } catch { process.exit(0); }
+    const v = eval(process.env.JSON_EXPR);
+    if (v !== undefined && v !== null) process.stdout.write(String(v));' 2>/dev/null || true
+}
+
+# grep_in <list> <grep options...>: greps the files named in a list, one
+# path per line, and prints file names with every match.
+grep_in() {
+  local list="$1"
+  shift
+  [ -s "$list" ] || return 0
+  tr '\n' '\0' < "$list" | xargs -0 grep -H "$@" 2>/dev/null || true
+}
+
+# narrow <list> <out> <string>...: writes to <out> the files in a list that
+# hold any of the fixed strings. A fixed-string pass is fast, so a slow
+# pattern runs only on the files it narrows to.
+narrow() {
+  local list="$1" out="$2" arg args=()
+  shift 2
+  for arg in "$@"; do args+=(-e "$arg"); done
+  grep_in "$list" -lF "${args[@]}" > "$out"
+}
+
+# Names a folder for output, with the repo's own root as "the root".
+named() { sed 's|^\.$|the root|'; }
+
+# has <path>: true when the file is in the list the checks read, so a file
+# that exists but isn't committed doesn't count.
+has() { grep -qxF -- "$1" "$tmp/files"; }
+
+# under <dir> <list>: prints the paths in a list that sit inside a folder.
+under() {
+  if [ "$1" = . ]; then cat "$2"; else awk -v p="$1/" 'index($0, p) == 1' "$2"; fi
+}
+
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/conform.XXXXXX")"
+trap 'rm -rf "$tmp"' EXIT
+
+# Every file the checks read: tracked files in a git repo, otherwise every
+# file outside dependency and build folders. Generated and vendored code is
+# left out.
+skip_re='(^|/)(node_modules|\.next|\.git|_generated|vendor|vendored|third_party)/'
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  git ls-files -z --deleted | tr '\0' '\n' > "$tmp/deleted"
+  git ls-files -z | tr '\0' '\n' |
+    awk -v del="$tmp/deleted" 'BEGIN { while ((getline l < del) > 0) gone[l] = 1 } NF && !($0 in gone)' |
+    { grep -vE "$skip_re" || true; } > "$tmp/files"
+else
+  find . \( -name node_modules -o -name .next -o -name .git -o -name _generated -o -name vendor \
+    -o -name dist -o -name build -o -name out -o -name .turbo -o -name coverage \) -prune -o -type f -print |
+    sed 's|^\./||' | { grep -vE "$skip_re" || true; } > "$tmp/files"
+fi
+
+# A local Convex component, a folder inside convex/ with its own
+# convex.config.ts, is usually generated by a library. Leave it out too.
+{ grep -E '(^|/)convex/.+/convex\.config\.ts$' "$tmp/files" || true; } | sed 's|/convex\.config\.ts$|/|' > "$tmp/components"
+if [ -s "$tmp/components" ]; then
+  awk -v c="$tmp/components" 'BEGIN { while ((getline l < c) > 0) skip[++n] = l }
+    { for (i = 1; i <= n; i++) if (index($0, skip[i]) == 1) next; print }' "$tmp/files" > "$tmp/files-kept"
+  mv "$tmp/files-kept" "$tmp/files"
+fi
+
+test_re='(^|/)(__tests__|__mocks__|tests?|e2e|playwright|cypress|fixtures?)/|\.(test|spec|e2e)\.[cm]?[jt]sx?$|\.setup\.[cm]?[jt]sx?$'
+{ grep -E '\.([cm]?[jt]s|[jt]sx)$' "$tmp/files" || true; } | { grep -vE '\.d\.[cm]?ts$' || true; } > "$tmp/src"
+{ grep -vE "$test_re" "$tmp/src" || true; } > "$tmp/code"
+
+# Convex backends hold a tracked convex/schema.ts. Next apps hold a next.config.
+{ grep -E '(^|/)convex/schema\.ts$' "$tmp/files" || true; } | sed 's|/schema\.ts$||' > "$tmp/backends"
+{ grep -E '(^|/)next\.config\.([cm]?js|[cm]?ts)$' "$tmp/files" || true; } |
+  awk '{ d = $0; sub(/\/?next\.config\.[a-z]+$/, "", d); print (d == "" ? "." : d) }' | sort -u > "$tmp/apps"
+: > "$tmp/backend-files"
+while IFS= read -r b; do under "$b" "$tmp/src" >> "$tmp/backend-files"; done < "$tmp/backends"
+napps="$(count < "$tmp/apps")"
+root_scripts="$(json package.json 'Object.keys(d.scripts || {}).join(" ")')"
+
+# rules: the block itself and the version it was synced from.
+sync_out="$tmp/sync.txt"
+if ! has AGENTS.md; then
+  emit FAIL rules.block "no AGENTS.md"
+elif [ "$version" = none ]; then
+  emit FAIL rules.block "AGENTS.md has no ai-tools-rules block"
+elif bash "$here/../sync-rules/sync.sh" --check "$repo" > "$sync_out" 2>&1; then
+  emit PASS rules.block "AGENTS.md block, lint file and CLAUDE.md are current"
+else
+  emit FAIL rules.block "$(awk -v p="$repo/" '
+    NF { while ((i = index($0, p)) > 0) $0 = substr($0, 1, i - 1) substr($0, i + length(p))
+      r = substr(p, 1, length(p) - 1)
+      while ((i = index($0, r)) > 0) $0 = substr($0, 1, i - 1) "the root" substr($0, i + length(r))
+      sub(/\. .*/, ""); out = out (out == "" ? "" : "; ") $0 }
+    END { print out }' "$sync_out")"
+fi
+
+current="$(tr -d '[:space:]' < "$tools/VERSION" 2>/dev/null || true)"
+if [ "$version" = none ]; then
+  emit SKIP rules.version "no ai-tools-rules block"
+elif [ -z "$current" ]; then
+  emit SKIP rules.version "no VERSION file in ai-tools"
+elif [ "$version" = unversioned ]; then
+  emit WARN rules.version "unversioned, current is v$current"
+elif [ "${version#v}" = "$current" ]; then
+  emit PASS rules.version "v$current"
+else
+  order="$(awk -v a="${version#v}" -v b="$current" 'BEGIN {
+    na = split(a, x, "."); nb = split(b, y, "."); n = na > nb ? na : nb
+    for (i = 1; i <= n; i++) { if (x[i] + 0 < y[i] + 0) { print "behind"; exit } if (x[i] + 0 > y[i] + 0) { print "ahead of"; exit } }
+    print "behind" }')"
+  emit WARN rules.version "$version $order v$current"
+fi
+
+# quality
+if carries quality; then
+  newest="$({ grep -E '^audits/[0-9]{4}-[0-9]{2}-[0-9]{2}\.md$' "$tmp/files" || true; } | sort | tail -1)"
+  if [ -z "$newest" ]; then
+    emit WARN quality.audit-report "no audits/YYYY-MM-DD.md report"
+  else
+    when="${newest#audits/}"
+    when="${when%.md}"
+    age="$(awk -v a="$when" -v b="$today" '
+      function n(s,  y, m, d) { y = substr(s, 1, 4) + 0; m = substr(s, 6, 2) + 0; d = substr(s, 9, 2) + 0
+        if (m < 3) { y--; m += 12 }
+        return 365 * y + int(y / 4) - int(y / 100) + int(y / 400) + int((153 * (m - 3) + 2) / 5) + d }
+      BEGIN { print n(b) - n(a) }')"
+    if [ "$age" -gt 90 ]; then
+      emit WARN quality.audit-report "newest report $newest is $age days old"
+    else
+      emit PASS quality.audit-report "newest report $newest is $age days old"
+    fi
+  fi
+
+  if ! has audits/accepted.md; then
+    emit PASS quality.accepted-expired "no audits/accepted.md"
+  else
+    expired="$(awk -v today="$today" '
+      function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
+      BEGIN { FS = "|"; d4 = "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]" }
+      /^[ \t]*\|/ {
+        rows++
+        if (!col) { for (i = 1; i <= NF; i++) if (tolower(trim($i)) == "review by") col = i; next }
+        if ($0 ~ /^[ \t]*\|[ \t:|-]+$/) next
+        if (match($col, d4) && substr($col, RSTART, 10) < today) {
+          f = trim($2); if (length(f) > 40) f = substr(f, 1, 37) "..."
+          print f " (review by " substr($col, RSTART, 10) ")"
+        }
+      }
+      END { if (rows && !col) print "NOCOL" }' audits/accepted.md)"
+    if [ "$expired" = NOCOL ]; then
+      emit FAIL quality.accepted-expired "audits/accepted.md has no Review by column"
+    elif [ -n "$expired" ]; then
+      emit FAIL quality.accepted-expired "$(printf '%s\n' "$expired" | count) expired: $(printf '%s\n' "$expired" | paths)"
+    else
+      emit PASS quality.accepted-expired "no review date in audits/accepted.md has passed"
+    fi
+  fi
+fi
+
+# next
+if carries next; then
+  if [ "$napps" -eq 0 ]; then
+    emit SKIP next.pages-dir "no Next app"
+  else
+    : > "$tmp/pages"
+    while IFS= read -r app; do
+      under "$app" "$tmp/files" | awk -v p="$([ "$app" = . ] || echo "$app/")" '
+        { r = substr($0, length(p) + 1) }
+        r ~ /^pages\// { top = 1 }
+        r ~ /^src\/pages\// { src = 1 }
+        END { if (top) print p "pages"; if (src) print p "src/pages" }' >> "$tmp/pages"
+    done < "$tmp/apps"
+    if [ -s "$tmp/pages" ]; then
+      emit FAIL next.pages-dir "pages directory found: $(paths < "$tmp/pages")"
+    else
+      emit PASS next.pages-dir "no pages directory in $napps Next app(s)"
+    fi
+  fi
+fi
+
+# code
+if carries code; then
+  if ! grep -qE '(^|/)package\.json$' "$tmp/files"; then
+    emit SKIP code.bun "no package.json"
+  else
+    others="$({ grep -E '(^|/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml)$' "$tmp/files" || true; } | paths)"
+    if ! has bun.lock && ! has bun.lockb; then
+      emit FAIL code.bun "no bun.lock at the root${others:+, other lockfiles: $others}"
+    elif [ -n "$others" ]; then
+      emit FAIL code.bun "other lockfiles tracked: $others"
+    else
+      emit PASS code.bun "bun.lock and no other lockfile"
+    fi
+  fi
+
+  narrow "$tmp/src" "$tmp/nocheck-maybe" @ts-nocheck
+  grep_in "$tmp/nocheck-maybe" -lE '^[[:space:]]*(//|/\*+)[[:space:]]*@ts-nocheck' > "$tmp/nocheck"
+  if [ -s "$tmp/nocheck" ]; then
+    emit FAIL code.ts-nocheck "$(count < "$tmp/nocheck") file(s): $(paths < "$tmp/nocheck")"
+  else
+    emit PASS code.ts-nocheck "no @ts-nocheck in $(count < "$tmp/src") source files"
+  fi
+
+  if ! has package.json; then
+    emit WARN code.scripts "no root package.json"
+  else
+    missing=""
+    for s in typecheck lint test build; do
+      case " $root_scripts " in *" $s "*) ;; *) missing="$missing $s" ;; esac
+    done
+    if [ -n "$missing" ]; then
+      emit WARN code.scripts "package.json has no script for:$missing"
+    else
+      emit PASS code.scripts "typecheck, lint, test and build scripts present"
+    fi
+  fi
+fi
+
+# ui
+if carries ui; then
+  if [ "$napps" -eq 0 ]; then
+    emit SKIP ui.dev-ui "no Next app"
+    emit SKIP ui.themes "no Next app"
+  else
+    : > "$tmp/no-dev-ui"
+    while IFS= read -r app; do
+      under "$app" "$tmp/files" | awk -v p="$([ "$app" = . ] || echo "$app/")" -v app="$app" '
+        { r = substr($0, length(p) + 1); g = "(\\([^/]+\\)/)*" }
+        r ~ ("^(src/)?app/" g "dev/" g "ui/" g "page\\.[jt]sx?$") { found = 1 }
+        END { if (!found) print app }' >> "$tmp/no-dev-ui"
+    done < "$tmp/apps"
+    if [ -s "$tmp/no-dev-ui" ]; then
+      emit FAIL ui.dev-ui "no dev/ui/page.tsx in $(named < "$tmp/no-dev-ui" | paths)"
+    else
+      emit PASS ui.dev-ui "dev/ui page in $napps Next app(s)"
+    fi
+
+    { grep -E '(^|/)package\.json$' "$tmp/files" || true; } > "$tmp/pkgs"
+    APPS="$tmp/apps" PKGS="$tmp/pkgs" bun -e '
+      const fs = require("fs");
+      const lines = (f) => fs.readFileSync(f, "utf8").split("\n").filter(Boolean);
+      const read = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
+      const deps = (p) => ({ ...(p?.dependencies || {}), ...(p?.devDependencies || {}), ...(p?.peerDependencies || {}) });
+      const has = (p) => "next-themes" in deps(p);
+      const byName = new Map();
+      for (const f of lines(process.env.PKGS)) { const p = read(f); if (p?.name) byName.set(p.name, p); }
+      const root = read("package.json");
+      for (const app of lines(process.env.APPS)) {
+        const p = read(app === "." ? "package.json" : app + "/package.json");
+        const ok = has(root) || has(p) || Object.keys(deps(p)).some((n) => byName.has(n) && has(byName.get(n)));
+        if (!ok) console.log(app);
+      }' > "$tmp/no-themes" 2>/dev/null || true
+    grep_in "$tmp/code" -E 'enableSystem' |
+      awk '!/enableSystem[ \t]*(=[ \t]*\{[ \t]*false|:[ \t]*false)/ { print substr($0, 1, index($0, ":") - 1) }' |
+      sort -u > "$tmp/enable-system"
+    problems=""
+    [ ! -s "$tmp/no-themes" ] || problems="no next-themes dependency in $(named < "$tmp/no-themes" | paths)"
+    [ -s "$tmp/enable-system" ] || problems="${problems:+$problems; }no file passes enableSystem"
+    if [ -n "$problems" ]; then
+      emit FAIL ui.themes "$problems"
+    else
+      emit PASS ui.themes "next-themes in $napps Next app(s), enableSystem in $(paths < "$tmp/enable-system")"
+    fi
+  fi
+
+  # Browser dialogs: alert(, confirm( and prompt( called as globals, in code
+  # that runs in a browser. Server code, scripts, tests and lint configs are
+  # left out, and so is a call to a local function of the same name, such as
+  # the confirm a branded modal's hook returns.
+  awk -v backends="$tmp/backends" '
+    BEGIN { while ((getline b < backends) > 0) skip[++n] = b "/" }
+    { for (i = 1; i <= n; i++) if (index($0, skip[i]) == 1) next }
+    /(^|\/)(scripts|bin|cli|eslint)\// || /(^|\/)eslint\.config\.[cm]?[jt]s$/ || /\.min\.js$/ { next }
+    { print }' "$tmp/code" > "$tmp/ui-code"
+  narrow "$tmp/ui-code" "$tmp/dialog-maybe" 'alert(' 'confirm(' 'prompt('
+  grep_in "$tmp/dialog-maybe" -nE '(^|[^A-Za-z0-9_$.])(alert|confirm|prompt)\(|(window|globalThis)\.(alert|confirm|prompt)\(' > "$tmp/dialog-calls"
+  : > "$tmp/dialog-bound"
+  if [ -s "$tmp/dialog-calls" ]; then
+    cut -d: -f1 "$tmp/dialog-calls" | sort -u > "$tmp/dialog-files"
+    for name in alert confirm prompt; do
+      grep_in "$tmp/dialog-files" -lE "(const|let|var)[[:space:]]+$name[[:space:]]*[=:]|function[[:space:]]*\*?[[:space:]]+$name[[:space:]]*[(<]|[{,][[:space:]]*$name[[:space:]]*[,}]|^[[:space:]]*$name[[:space:]]*,?[[:space:]]*\$|import[[:space:]]+$name[[:space:]]|[(,][[:space:]]*$name[[:space:]]*[,):=]|as[[:space:]]+$name[[:space:]]*[,}]" |
+        sed "s/^/$name /" >> "$tmp/dialog-bound"
+    done
+  fi
+  awk -v bound="$tmp/dialog-bound" '
+    BEGIN { while ((getline l < bound) > 0) { sp = index(l, " "); isbound[substr(l, sp + 1) SUBSEP substr(l, 1, sp - 1)] = 1 } }
+    {
+      i = index($0, ":"); f = substr($0, 1, i - 1); r = substr($0, i + 1); t = substr(r, index(r, ":") + 1)
+      if (t ~ /^[ \t]*(\/\/|\*|\/\*)/) next
+      s = t
+      while (match(s, /(alert|confirm|prompt)\(/)) {
+        pre = substr(s, 1, RSTART - 1); name = substr(s, RSTART, RLENGTH - 1); rest = substr(s, RSTART + RLENGTH)
+        s = rest; c = substr(pre, length(pre), 1)
+        if (pre ~ /(window|globalThis)\.$/) { hit[f] = 1; continue }
+        if (c ~ /[A-Za-z0-9_$.\"\047`]/) continue
+        # Inside a string, or prose such as "replaces alert()".
+        if (gsub(/"/, "\"", pre) % 2 || gsub(/\047/, "\047", pre) % 2 || gsub(/`/, "`", pre) % 2) continue
+        if (rest ~ /^\)/) continue
+        if (pre ~ /function[ \t*]*$/ || pre ~ /<script[^>]*>$/) continue
+        if (pre ~ /^[ \t]*((async|static|public|private|protected|override)[ \t]+)*$/ && rest ~ /^[^)]*\)[ \t]*[:{]/) continue
+        if ((f SUBSEP name) in isbound) continue
+        hit[f] = 1
+      }
+    }
+    END { for (f in hit) print f }' "$tmp/dialog-calls" | sort > "$tmp/dialogs"
+  if [ -s "$tmp/dialogs" ]; then
+    emit FAIL ui.dialogs "browser dialogs in $(count < "$tmp/dialogs") file(s): $(paths < "$tmp/dialogs")"
+  else
+    emit PASS ui.dialogs "no alert(), confirm() or prompt() in $(count < "$tmp/ui-code") source files"
+  fi
+fi
+
+# security
+if carries security; then
+  # Next.js documents committing .env.development, .env.production and
+  # .env.test for defaults that aren't secret, so those need a person's look.
+  # .env and every .local file hold secrets by convention.
+  awk -F/ '$NF ~ /^\.env/ && $NF != ".env.example"' "$tmp/files" > "$tmp/env-all"
+  awk -F/ '$NF == ".env.development" || $NF == ".env.production" || $NF == ".env.test"' "$tmp/env-all" > "$tmp/env-shared"
+  awk -F/ '!($NF == ".env.development" || $NF == ".env.production" || $NF == ".env.test")' "$tmp/env-all" > "$tmp/env"
+  if [ -s "$tmp/env" ]; then
+    emit FAIL security.env-files "tracked env files: $(paths < "$tmp/env")"
+  elif [ -s "$tmp/env-shared" ]; then
+    emit WARN security.env-files "tracked Next.js default env files, which must hold no secrets: $(paths < "$tmp/env-shared")"
+  else
+    emit PASS security.env-files "no tracked env file other than .env.example"
+  fi
+
+  if [ ! -s "$tmp/backends" ]; then
+    emit SKIP security.convex-auth "no Convex backend"
+  else
+    bad="" good=""
+    while IFS= read -r b; do
+      # A userId field in a table definition is not an argument.
+      uses="$(under "$b" "$tmp/code" | awk -F/ '$NF != "schema.ts"' > "$tmp/b-all"
+        narrow "$tmp/b-all" "$tmp/b-code" ctx.auth userId actorUserId
+        grep_in "$tmp/b-code" -lE 'ctx\.auth([^A-Za-z0-9_]|$)|(^|[^A-Za-z0-9_$])(userId|actorUserId)[[:space:]]*:[[:space:]]*v\.' | count)"
+      [ "$uses" -gt 0 ] || continue
+      if has "$b/auth.config.ts" || has "$b/auth.config.js"; then
+        good="${good:+$good, }$b"
+      else
+        bad="${bad:+$bad; }no $b/auth.config.ts, and $uses file(s) read ctx.auth or take a user id"
+      fi
+    done < "$tmp/backends"
+    if [ -n "$bad" ]; then
+      emit FAIL security.convex-auth "$bad"
+    elif [ -n "$good" ]; then
+      emit PASS security.convex-auth "auth.config.ts in $good"
+    else
+      emit PASS security.convex-auth "no backend reads ctx.auth or takes a user id"
+    fi
+  fi
+fi
+
+# authorization
+if carries authorization; then
+  { grep -E '(^|/)(convex|src)/lib/(.*/)?permissions\.ts$|^packages/[^/]+/src/(.*/)?permissions\.ts$' "$tmp/files" || true; } > "$tmp/catalog"
+  if [ -s "$tmp/catalog" ]; then
+    emit PASS authorization.catalog "$(paths < "$tmp/catalog")"
+  else
+    elsewhere="$({ grep -E '(^|/)permissions\.ts$' "$tmp/files" || true; } | paths)"
+    emit FAIL authorization.catalog "no permissions.ts under convex/lib, src/lib or packages/*/src${elsewhere:+ (found $elsewhere)}"
+  fi
+
+  if [ ! -s "$tmp/backends" ]; then
+    emit SKIP authorization.builders "no Convex backend"
+  else
+    : > "$tmp/raw-builders"
+    nofns=""
+    while IFS= read -r b; do
+      under "$b" "$tmp/src" | { grep -vxF "$b/lib/functions.ts" || true; } > "$tmp/b-src"
+      grep_in "$tmp/b-src" -lE '_generated/server' > "$tmp/b-gen"
+      [ -s "$tmp/b-gen" ] || continue
+      # Reads each import or export-from statement, over several lines when it
+      # spans them, and prints the file when it takes query, mutation or
+      # action from _generated/server, renamed or not.
+      tr '\n' '\0' < "$tmp/b-gen" | xargs -0 awk '
+        function check(st,  inner, n, i, sp, a) {
+          if (st !~ /from[ \t]*["\047][^"\047]*_generated\/server(\.js)?["\047]/) return
+          if (st ~ /^[ \t]*(import|export)[ \t]+type[ \t]/) return
+          if (!match(st, /\{[^}]*\}/)) return
+          inner = substr(st, RSTART + 1, RLENGTH - 2); n = split(inner, sp, ",")
+          for (i = 1; i <= n; i++) {
+            gsub(/^[ \t]+|[ \t]+$/, "", sp[i])
+            if (sp[i] ~ /^type[ \t]/) continue
+            split(sp[i], a, /[ \t]+/)
+            if (a[1] == "query" || a[1] == "mutation" || a[1] == "action") { hit[FILENAME] = 1; return }
+          }
+        }
+        FNR == 1 { inimp = 0; st = ""; nl = 0 }
+        !inimp && /^[ \t]*(import[ \t{*]|import$|export[ \t]*(type[ \t]*)?\{|export[ \t]*\*)/ { inimp = 1; st = ""; nl = 0 }
+        inimp {
+          st = st " " $0; nl++
+          if ($0 ~ /["\047]/ || $0 ~ /\}[ \t]*;?[ \t]*$/ || nl > 60) { check(st); inimp = 0 }
+        }
+        END { for (f in hit) print f }' >> "$tmp/raw-builders" || true
+      has "$b/lib/functions.ts" || nofns="${nofns:+$nofns, }$b/lib/functions.ts"
+    done < "$tmp/backends"
+    sort -o "$tmp/raw-builders" "$tmp/raw-builders"
+    if [ -s "$tmp/raw-builders" ] || [ -n "$nofns" ]; then
+      detail="${nofns:+no $nofns}"
+      if [ -s "$tmp/raw-builders" ]; then
+        detail="${detail:+$detail; }$(count < "$tmp/raw-builders") file(s) import raw query, mutation or action: $(paths < "$tmp/raw-builders")"
+      fi
+      emit FAIL authorization.builders "$detail"
+    else
+      emit PASS authorization.builders "only lib/functions.ts imports the raw builders"
+    fi
+  fi
+
+  # Compares of a role with a string literal, either way round. Chat message
+  # roles such as "assistant" and "system" are not access roles.
+  role_id='[A-Za-z0-9_$.?]*[Rr]ole'
+  lit="[\"'\`][A-Za-z0-9_ :.-]*[\"'\`]"
+  awk -F/ '$NF != "permissions.ts"' "$tmp/code" > "$tmp/role-all"
+  narrow "$tmp/role-all" "$tmp/role-code" role Role
+  grep_in "$tmp/role-code" -onE "$role_id[[:space:]]*[!=]==?[[:space:]]*$lit|$lit[[:space:]]*[!=]==?[[:space:]]*$role_id([^A-Za-z0-9_\$]|\$)" |
+    awk '{ i = index($0, ":"); f = substr($0, 1, i - 1); r = substr($0, i + 1); m = substr(r, index(r, ":") + 1)
+      if (!match(m, /["\047`][^"\047`]*["\047`]/)) next
+      v = substr(m, RSTART + 1, RLENGTH - 2)
+      if (v == "" || v ~ /^(assistant|system|tool|function|developer|model)$/) next
+      if (v == "user" && m ~ /(^|[^A-Za-z0-9_$])(message|msg|turn|chat|m)\??\.role([^A-Za-z0-9_$]|$)/) next
+      if (v ~ /^(string|number|boolean|object|undefined|bigint|symbol)$/) next
+      print f "\t" v }' > "$tmp/role-hits"
+  # In a file that compares chat roles, "user" is a chat role too.
+  grep_in "$tmp/role-code" -lE "$role_id[[:space:]]*[!=]==?[[:space:]]*[\"'\`](assistant|system)[\"'\`]|[\"'\`](assistant|system)[\"'\`][[:space:]]*[!=]==?[[:space:]]*$role_id" > "$tmp/chat-files"
+  awk -F'\t' -v chat="$tmp/chat-files" 'BEGIN { while ((getline l < chat) > 0) c[l] = 1 }
+    !($2 == "user" && ($1 in c)) { print $1 }' "$tmp/role-hits" > "$tmp/role-lines"
+  nroles="$(count < "$tmp/role-lines")"
+  if [ "$nroles" -gt 0 ]; then
+    sort "$tmp/role-lines" | uniq -c | sort -rn | awk '{ print $2 " (" $1 ")" }' > "$tmp/role-files"
+    emit WARN authorization.role-compares "$nroles role compare(s) with a string in $(count < "$tmp/role-files") file(s): $(paths < "$tmp/role-files")"
+  else
+    emit PASS authorization.role-compares "no role compared with a string outside permissions.ts"
+  fi
+
+  if [ ! -s "$tmp/backends" ]; then
+    emit SKIP authorization.caller-id-args "no Convex backend"
+  else
+    # Public function files: not internal*.ts, not schema.ts, and not a file
+    # of table definitions.
+    awk -F/ '$NF !~ /^internal/ && $NF != "schema.ts"' "$tmp/backend-files" |
+      { grep -vE "$test_re" || true; } > "$tmp/fn-files"
+    grep_in "$tmp/fn-files" -l 'defineTable(' > "$tmp/table-files"
+    awk -v t="$tmp/table-files" 'BEGIN { while ((getline l < t) > 0) skip[l] = 1 } !($0 in skip)' "$tmp/fn-files" > "$tmp/fn-files2"
+    # Counts userId and actorUserId validators in the args of exported
+    # functions whose builder isn't internal.
+    if [ -s "$tmp/fn-files2" ]; then
+      tr '\n' '\0' < "$tmp/fn-files2" | xargs -0 awk '
+        FNR == 1 { builder = ""; inargs = 0 }
+        /^[ \t]*export[ \t]+(const|let)[ \t]+[A-Za-z0-9_$]+[ \t]*(:[^=]*)?=/ {
+          s = $0; sub(/^[^=]*=[ \t]*/, "", s); builder = ""; inargs = 0
+          if (match(s, /^[A-Za-z0-9_$.]+/)) builder = substr(s, RSTART, RLENGTH)
+        }
+        /(^|[^A-Za-z0-9_$])args[ \t]*:/ { inargs = 1 }
+        /(^|[^A-Za-z0-9_$])(returns|handler)[ \t]*[:(]/ && $0 !~ /(^|[^A-Za-z0-9_$])args[ \t]*:/ { inargs = 0 }
+        inargs && builder != "" && builder !~ /[Ii]nternal|^httpAction/ &&
+          /(^|[^A-Za-z0-9_$])(userId|actorUserId)[ \t]*:[ \t]*v\./ { print FILENAME }' > "$tmp/id-args" || true
+    else
+      : > "$tmp/id-args"
+    fi
+    nids="$(count < "$tmp/id-args")"
+    if [ "$nids" -gt 0 ]; then
+      sort "$tmp/id-args" | uniq -c | sort -rn | awk '{ print $2 " (" $1 ")" }' > "$tmp/id-files"
+      emit WARN authorization.caller-id-args "$nids userId or actorUserId arg(s) in $(count < "$tmp/id-files") public function file(s): $(paths < "$tmp/id-files")"
+    else
+      emit PASS authorization.caller-id-args "no public function takes userId or actorUserId"
+    fi
+  fi
+
+  # A name word starts the match, so accessory.test.ts doesn't count.
+  { grep -E '(^|/)[^/]*([Rr]bac|RBAC|[Aa]ccess|[Ss]ecurity|[Aa]uthorization|[Pp]ermissions?)([^a-z/][^/]*)?\.test\.ts$' "$tmp/files" || true; } > "$tmp/matrix"
+  if [ -s "$tmp/matrix" ]; then
+    emit PASS authorization.matrix-test "$(paths < "$tmp/matrix")"
+  else
+    emit FAIL authorization.matrix-test "no authorization, rbac, access, security or permissions test file"
+  fi
+
+  if [ -s "$tmp/backends" ]; then
+    narrow "$tmp/backend-files" "$tmp/table-maybe" defineTable
+    grep_in "$tmp/table-maybe" -liE "[A-Za-z0-9_]*audit[A-Za-z0-9_]*[\"']?[[:space:]]*:[[:space:]]*defineTable[[:space:]]*\(" > "$tmp/audit-tables"
+    if [ -s "$tmp/audit-tables" ]; then
+      emit PASS authorization.audit-table "audit table defined in $(paths < "$tmp/audit-tables")"
+    else
+      emit FAIL authorization.audit-table "no Convex table with audit in its name"
+    fi
+  else
+    { grep -E '\.sql$' "$tmp/files" || true; } > "$tmp/sql"
+    grep_in "$tmp/sql" -liE 'create[[:space:]]+table' > "$tmp/sql-tables"
+    grep_in "$tmp/sql-tables" -liE "create[[:space:]]+table[[:space:]]+(if[[:space:]]+not[[:space:]]+exists[[:space:]]+)?[^([:space:]]*audit" > "$tmp/audit-tables"
+    if [ -s "$tmp/audit-tables" ]; then
+      emit PASS authorization.audit-table "audit table created in $(paths < "$tmp/audit-tables")"
+    elif [ -s "$tmp/sql-tables" ]; then
+      emit FAIL authorization.audit-table "no audit table in $(count < "$tmp/sql-tables") SQL file(s) that create tables"
+    else
+      emit SKIP authorization.audit-table "no Convex schema or SQL migration"
+    fi
+  fi
+
+  narrow "$tmp/code" "$tmp/owner-code" wner WNER
+  grep_in "$tmp/owner-code" -liE 'last[ _-]?owner|active[ _-]?owners|owner[ _-]?count|remaining[ _-]?owners|sole[ _-]?owner|owners[ _-]?left' > "$tmp/last-owner"
+  if [ -s "$tmp/last-owner" ]; then
+    emit PASS authorization.last-owner "guard named in $(paths < "$tmp/last-owner")"
+  else
+    emit WARN authorization.last-owner "no last-owner guard found"
+  fi
+fi
+
+# deploy
+if carries deploy; then
+  case " $root_scripts " in
+    *" check "*) emit PASS deploy.check-script "package.json has a check script" ;;
+    *) emit FAIL deploy.check-script "package.json has no check script" ;;
+  esac
+
+  # The root's vercel.json, or each Next app's when the root has none.
+  if has vercel.json || [ "$napps" -eq 0 ]; then echo . > "$tmp/deploy-dirs"; else cp "$tmp/apps" "$tmp/deploy-dirs"; fi
+  : > "$tmp/no-vercel"
+  : > "$tmp/bad-build"
+  : > "$tmp/no-script"
+  deploys=0
+  while IFS= read -r d; do
+    p="$([ "$d" = . ] || echo "$d/")"
+    if ! has "${p}vercel.json"; then
+      echo "$d" >> "$tmp/no-vercel"
+    elif [ "$(json "${p}vercel.json" 'd.buildCommand')" != "bun run build:vercel" ]; then
+      echo "$d" >> "$tmp/bad-build"
+    fi
+    script="$(json "${p}package.json" '(d.scripts || {})["build:vercel"]')"
+    if [ -z "$script" ]; then
+      echo "$d" >> "$tmp/no-script"
+      continue
+    fi
+    # The script, and any file it runs, has to run convex deploy.
+    text="$script"
+    set -f
+    for tok in $script; do
+      tok="${tok#./}"
+      case "$tok" in
+        *.mjs|*.cjs|*.js|*.ts|*.mts|*.sh) [ ! -f "$p$tok" ] || text="$text $(cat "$p$tok")" ;;
+      esac
+    done
+    set +f
+    if grep -qE "convex[[:space:]]+deploy|[\"']convex[\"'],[[:space:]]*[\"']deploy[\"']" <<< "$text"; then
+      deploys=$((deploys + 1))
+    fi
+  done < "$tmp/deploy-dirs"
+  problems=""
+  [ ! -s "$tmp/no-vercel" ] || problems="no vercel.json in $(named < "$tmp/no-vercel" | paths)"
+  [ ! -s "$tmp/bad-build" ] || problems="${problems:+$problems; }buildCommand isn't bun run build:vercel in $(named < "$tmp/bad-build" | paths)"
+  [ ! -s "$tmp/no-script" ] || problems="${problems:+$problems; }no build:vercel script in $(named < "$tmp/no-script" | paths)"
+  if [ -s "$tmp/backends" ] && [ "$deploys" -eq 0 ]; then
+    problems="${problems:+$problems; }no build:vercel runs convex deploy"
+  fi
+  if [ -n "$problems" ]; then
+    emit FAIL deploy.build-command "$problems"
+  else
+    emit PASS deploy.build-command "bun run build:vercel$([ ! -s "$tmp/backends" ] || echo ", with convex deploy")"
+  fi
+
+  { grep -E '(^|/)vercel\.json$' "$tmp/files" || true; } > "$tmp/vercel-files"
+  crons=0
+  while IFS= read -r v; do
+    n="$(json "$v" '(d.crons || []).length')"
+    crons=$((crons + ${n:-0}))
+  done < "$tmp/vercel-files"
+  if [ "$crons" -eq 0 ]; then
+    emit SKIP deploy.cron-secret "no crons in vercel.json"
+  else
+    grep_in "$tmp/code" -l 'CRON_SECRET' > "$tmp/cron-secret"
+    if [ -s "$tmp/cron-secret" ]; then
+      emit PASS deploy.cron-secret "$crons cron(s), CRON_SECRET read in $(paths < "$tmp/cron-secret")"
+    else
+      emit FAIL deploy.cron-secret "$crons cron(s) in vercel.json, and no source file reads CRON_SECRET"
+    fi
+  fi
+fi
+
+# git
+if carries git; then
+  if has CHANGELOG.md; then
+    emit PASS git.changelog "CHANGELOG.md"
+  else
+    emit FAIL git.changelog "no CHANGELOG.md at the root"
+  fi
+fi
+
+# writing
+if carries writing; then
+  { grep -E '^[^/]+\.mdx?$|^(docs|prds)/.*\.mdx?$' "$tmp/files" || true; } > "$tmp/md"
+  dash="$(printf '\342\200\224')"
+  LC_ALL=C grep_in "$tmp/md" -o "$dash" |
+    awk '{ i = index($0, ":"); c[substr($0, 1, i - 1)]++ } END { for (f in c) print c[f], f }' |
+    sort -rn > "$tmp/dashes"
+  if [ -s "$tmp/dashes" ]; then
+    total="$(awk '{ n += $1 } END { print n }' "$tmp/dashes")"
+    top="$(awk 'NR <= 3 { f = $0; sub(/^[0-9]+ /, "", f); s = s (NR > 1 ? ", " : "") f " (" $1 ")" } END { print s }' "$tmp/dashes")"
+    emit WARN writing.em-dash "$total em dash(es) in $(count < "$tmp/dashes") markdown file(s), most in $top"
+  else
+    emit PASS writing.em-dash "no em dash in $(count < "$tmp/md") markdown file(s)"
+  fi
+fi
+
+# prds
+if carries prds; then
+  if has prds/README.md; then
+    emit PASS prds.readme "prds/README.md"
+  else
+    emit FAIL prds.readme "no prds/README.md"
+  fi
+fi
+
+# convex
+if carries convex; then
+  if has docs/convex.md; then
+    emit PASS convex.docs "docs/convex.md"
+  else
+    emit FAIL convex.docs "no docs/convex.md"
+  fi
+fi
+
+echo "SUMMARY pass=$npass warn=$nwarn fail=$nfail skip=$nskip version=$version parts=$parts"
+[ "$nfail" -eq 0 ]

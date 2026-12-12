@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# ai-tools: keeps every project on the current shared rules.
+#
+# Usage:
+#   ai-tools status [--fetch] [--prs] [--behind] [<project>...]
+#       Each tracked project's rules version on its base branch, its
+#       state (current, in review, behind, no rules), its open sync pull
+#       request, its last conformance check, and its last full audit.
+#       --fetch fetches each repo first. --prs looks up sync pull requests
+#       on GitHub. --behind lists only projects that aren't current and
+#       exits 1 when there are any.
+#   ai-tools add <folder>... [--base <branch>]
+#       Track a project. --base names the branch its pull requests go to,
+#       when that isn't the remote's default.
+#   ai-tools remove <project>...
+#       Stop tracking a project.
+#   ai-tools discover [<root>...] [--add]
+#       Find git repos under each root (default: the current folder) and
+#       show which carry the rules and which are tracked. --add tracks every
+#       repo found whose AGENTS.md has the rules block.
+#   ai-tools sync (<project>... | --all) [--parts "<parts>"] [--add-part <part>]...
+#                 [--pr] [--base <branch>] [--trailer <line>]... [--note <text>] [--dry-run]
+#       Write the current rules into each project. Without --pr it edits the
+#       working tree in place. With --pr it works in a temporary worktree off
+#       the remote, commits to the open sync pull request's branch or a new
+#       feature/shared-rules branch, pushes, and opens the pull request when
+#       none is open. The project's own checkout is never touched.
+#   ai-tools audit (<project>... | --all) [--local] [--deep]
+#       Check each project against the rules it carries, with
+#       skills/audit/conform.sh, and save the result for status. It checks
+#       the base branch on origin in a temporary worktree. --local checks
+#       the working tree instead. --deep also runs the full audit skill
+#       through Claude Code, read-only, on the checkout, and saves its
+#       report outside the repo.
+#   ai-tools version
+#       The rules version, with a warning when the rules changed after the
+#       last bump.
+#
+# A <project> is a tracked project's folder name, parent/name when two share
+# a name, or any folder. The registry lives in ~/.config/ai-tools, or
+# $AI_TOOLS_CONFIG_DIR.
+set -euo pipefail
+
+self="${BASH_SOURCE[0]}"
+while [ -L "$self" ]; do
+  target="$(readlink "$self")"
+  case "$target" in /*) self="$target" ;; *) self="$(dirname "$self")/$target" ;; esac
+done
+cli="$(cd "$(dirname "$self")/../cli" && pwd -P)"
+
+# shellcheck source=../cli/lib.sh
+. "$cli/lib.sh"
+. "$cli/registry.sh"
+. "$cli/status.sh"
+. "$cli/sync.sh"
+. "$cli/audit.sh"
+
+usage() { sed -n '2,44s/^# \{0,1\}//p' "$self"; }
+
+command="${1:-help}"
+[ $# -gt 0 ] && shift
+case "$command" in
+  status|ls|list) cmd_status "$@" ;;
+  add) cmd_add "$@" ;;
+  remove|rm) cmd_remove "$@" ;;
+  discover) cmd_discover "$@" ;;
+  sync) cmd_sync "$@" ;;
+  audit) cmd_audit "$@" ;;
+  version|--version|-v) cmd_version "$@" ;;
+  help|--help|-h) usage ;;
+  *) echo "ai-tools: unknown command: $command" >&2; usage >&2; exit 2 ;;
+esac

@@ -8,7 +8,7 @@ description: Copies the shared rules into a project's AGENTS.md and keeps them c
 Each project carries the shared rules in a block of its root `AGENTS.md`, so anyone who runs an agent in the repo follows them, with or without my setup. `sync.sh` in this folder writes that block from `../standards/rules/`, word for word, so every project's copy matches the source:
 
 ```markdown
-<!-- BEGIN:ai-tools-rules quality code ui security git writing prds -->
+<!-- BEGIN:ai-tools-rules v1.0.0 quality code ui security git writing prds -->
 ...
 <!-- END:ai-tools-rules -->
 ```
@@ -23,15 +23,27 @@ The marker names the block's parts. Everything outside the block belongs to the 
 |---|---|
 | `next` | The repo has a Next.js app. |
 | `ui` | The repo has UI. |
+| `authorization` | People sign in and hold more than one role, in the app or inside a shared record such as a team, workspace, or league. |
 | `deploy` | The repo deploys to Vercel. |
 | `prds` | The repo has `prds/`. |
 | `convex` | The repo uses Convex and has `docs/convex.md`. |
 
 The `quality` part asks each PRD for a Quality section. When a repo with `prds/README.md` gets the part, add that section to its template from `../prd/SKILL.md`.
 
+The marker also carries the version of the rules, the repo's `VERSION` file, so each project shows which rules it has.
+
+## The ai-tools command
+
+`bin/ai-tools`, linked into `~/.local/bin` by `scripts/install.sh`, tracks every project that carries the block in a registry outside this repo. Run `ai-tools help` for its options.
+
+- `ai-tools status --prs` lists each tracked project's version on its default branch, its open sync pull request, and its last check. Start here.
+- `ai-tools discover <code folder> --add` tracks every repo that has the block, on its default branch or a sync branch.
+- `ai-tools sync <project>... --pr` updates a repo that has the block without touching its checkout. It works in a temporary worktree, commits to the open sync pull request's branch or a new `feature/shared-rules`, pushes, and opens the pull request when none is open. `--add-part <part>` adds a part.
+- `ai-tools audit --all` runs `../audit/conform.sh`, the static check of each rule a project carries, and saves the results for `status`.
+
 ## Update a repo that has the block
 
-1. Run `sync.sh <repo>`.
+1. Run `ai-tools sync <repo> --pr`, or `sync.sh <repo>` to edit the working tree in place.
 2. Delete every rule from `retired.md` that appears in the repo's agent files, inside or outside the block.
 3. Show me the diff.
 
@@ -60,11 +72,11 @@ With the `ui` part, `sync.sh` also copies `../standards/lint/ui-library.mjs` to 
 
 ## Find repos that are behind
 
-`sync.sh --check <repo>...` writes nothing. It prints each block or lint file that is missing or stale, and each app whose lint skips the shared file, and exits 1 if any is. A folder that only groups projects, such as `clients/jacoby`, stands for the projects inside it, so `sync.sh --check ~/code/grez-studios/*/*` checks every repo.
+`ai-tools status --behind` lists every tracked project not on the current version and exits 1 when there are any. `sync.sh --check <repo>...` checks working trees, tracked or not. It writes nothing. It prints each block or lint file that is missing or stale, and each app whose lint skips the shared file, and exits 1 if any is. A folder that only groups projects, such as `clients/jacoby`, stands for the projects inside it, so `sync.sh --check ~/code/grez-studios/*/*` checks every repo.
 
 ## Change the shared rules
 
-Edit `../standards/rules/`, then run the sync on each repo. When a rule leaves a part, add it to `retired.md` in the same commit, so the next sync of every repo deletes its old copies too.
+Edit `../standards/rules/`, bump `VERSION` in the same commit, then run `ai-tools sync --all --pr`. A new part or rule is a minor bump, and a wording fix is a patch. `ai-tools version` warns when the rules changed after the last bump. When a rule leaves a part, add it to `retired.md` in the same commit, so the next sync of every repo deletes its old copies too.
 
 ## Done when
 

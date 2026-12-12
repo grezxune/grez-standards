@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Writes the shared rules into a project's AGENTS.md, between
-#   <!-- BEGIN:ai-tools-rules <parts> -->  and  <!-- END:ai-tools-rules -->
+#   <!-- BEGIN:ai-tools-rules v<version> <parts> -->  and  <!-- END:ai-tools-rules -->
+# The version is the repo's VERSION file, so a project shows which rules it has.
 # Each part is a file in ../standards/rules, copied word for word. With the
 # ui part it also copies ../standards/lint/ui-library.mjs to eslint/ in the
 # repo, and checks that each Next.js app's eslint config imports it.
@@ -21,14 +22,15 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 parts_dir="$here/../standards/rules"
 lint_src="$here/../standards/lint/ui-library.mjs"
-order=(quality next code ui security deploy git writing prds convex)
+version="$(tr -d '[:space:]' < "$here/../../VERSION")"
+order=(quality next code ui security authorization deploy git writing prds convex)
 begin_tag='<!-- BEGIN:ai-tools-rules'
 end_tag='<!-- END:ai-tools-rules -->'
 next_begin='<!-- BEGIN:nextjs-agent-rules -->'
 next_end='<!-- END:nextjs-agent-rules -->'
 
 usage() {
-  sed -n '2,18s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
+  sed -n '2,19s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
   exit 2
 }
 
@@ -102,11 +104,11 @@ canonical_parts() {
 # under the block's own "## Shared rules" heading.
 render() {
   local parts="$1" p
-  echo "$begin_tag $parts -->"
+  echo "$begin_tag v$version $parts -->"
   echo
   echo "## Shared rules"
   echo
-  echo "This block is copied from the shared rules at https://github.com/grezxune/ai-tools, and every sync rewrites it, so a change belongs there. A rule elsewhere in this file wins over a rule here."
+  echo "This block is copied from version $version of the shared rules at https://github.com/grezxune/ai-tools, and every sync rewrites it, so a change belongs there. A rule elsewhere in this file wins over a rule here."
   for p in $parts; do
     echo
     sed 's/^#/##/' "$parts_dir/$p.md"
@@ -148,7 +150,8 @@ for target in "${targets[@]}"; do
         echo "broken block: $file has its end marker before its begin marker" >&2
         status=1; continue
       fi
-      existing_parts="$(sed -n "s/^$begin_tag \(.*\) -->$/\1/p" "$file" | head -1)"
+      # The marker's words are parts, after an optional version such as v1.0.0.
+      existing_parts="$(sed -n "s/^$begin_tag \(.*\) -->$/\1/p" "$file" | head -1 | tr ' ' '\n' | { grep -v '^v[0-9]' || true; } | tr '\n' ' ' | sed 's/ *$//')"
     fi
   fi
 

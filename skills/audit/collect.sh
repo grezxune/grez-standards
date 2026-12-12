@@ -107,6 +107,13 @@ else
   note "FAIL  shared rules: AGENTS.md has no ai-tools-rules block"
 fi
 
+# Static checks of each rule the project carries. The rubrics cite conform.txt.
+if bash "$here/conform.sh" "$repo" > "$out/conform.txt" 2>&1; then
+  note "PASS  rules conformance: $(grep '^SUMMARY' "$out/conform.txt" | tail -1) (conform.txt)"
+else
+  note "FAIL  rules conformance: $(grep '^SUMMARY' "$out/conform.txt" | tail -1) (conform.txt)"
+fi
+
 # Inventories the rubrics walk through one by one.
 ls "$repo/.github/workflows" > "$out/workflows.txt" 2>/dev/null || true
 note "INFO  $(wc -l < "$out/workflows.txt" | tr -d ' ') GitHub workflow files (workflows.txt)"

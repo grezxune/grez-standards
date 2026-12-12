@@ -24,7 +24,7 @@ Better Auth runs inside Convex through the `@convex-dev/better-auth` component. 
 - Never join or filter across tables by email. Use `userId`.
 - Every table with a `userId` field needs a `by_userId` index.
 - Use compound indexes for common filters, e.g. `by_userId_status`.
-- The `by_authId` index exists only for `getAuthUser()`, which turns the session into the app user. After that, use `user._id`.
+- The `by_authId` index exists only for `requireUser()`, which turns the session into the app user. After that, use `user._id`.
 
 ```typescript
 // convex/auth.ts
@@ -50,24 +50,19 @@ export const { onCreate, onUpdate, onDelete } = authComponent.triggersApi();
 
 ## Authorization (non-negotiable)
 
-Never trust client-supplied `userId`, `email`, `role`, or `platformRole` for authorization.
-
 Identity comes from the session, checked inside Convex:
 - `authComponent.safeGetAuthUser(ctx)` returns the Better Auth user when the session exists and has not expired, and `undefined` otherwise. `authComponent.getAuthUser(ctx)` throws `ConvexError("Unauthenticated")` instead.
-- `ctx.auth.getUserIdentity()` reads the JWT only. A signed-out or revoked session keeps a valid JWT until it expires, so reach identity through the helpers in `convex/lib/auth.ts`, which go through `safeGetAuthUser`.
+- `ctx.auth.getUserIdentity()` reads the JWT only. A signed-out or revoked session keeps a valid JWT until it expires, so reach identity through the helpers in `convex/lib/viewer.ts`, which go through `safeGetAuthUser`.
 
-Every public Convex query/mutation that accepts `userId` must:
-1. Resolve the actor with `requireAuthenticatedUserId(ctx, args.userId)`, which maps the session to the app user and rejects a mismatch.
-2. Enforce ownership and role checks in Convex against stored records.
+Public functions take no argument naming the caller. The handler reads the caller from `ctx`, which the gateway builders fill. An older function that still takes `userId` compares it with the session and refuses a mismatch until the argument is removed.
 
 Deny by default: missing auth, missing ownership, or identity mismatch fails immediately. No deterministic or default secret/key fallbacks in production. Development-only auth providers must be disabled in production builds.
 
 ## Enforcement Pattern
 
-- Do not use raw `query`/`mutation` for protected operations. Use shared wrappers: `authenticatedQuery`, `authenticatedMutation`, `superAdmin*`.
-- Admin operations enforce role checks inside Convex, not only in Next.js pages or server actions.
+- Build every public function with the gateway builders in `convex/lib/functions.ts`, each declaring the action it needs, and check each record with `ctx.authorize`. Only that file imports from `_generated/server`. `authorization.md` in this folder is the reference build: the permission catalog, the viewer, the builders, role changes, tokens, and the matrix test. Read it before adding roles, permissions, builders, or a public function to an app with sign-in.
 - Server components and server actions call Convex through `fetchAuthQuery`, `fetchAuthMutation`, `fetchAuthAction`, and `preloadAuthQuery` from `src/lib/auth-server.ts`, which carry the session's token. The Convex function still runs its own checks.
-- Prefer `internalQuery`/`internalMutation` for server-to-server work.
+- Server-to-server work uses `internalQuery`, `internalMutation`, and `internalAction`.
 
 ## File Organization
 
@@ -77,7 +72,10 @@ convex/
 ├── auth.config.ts            # providers: [getAuthConfigProvider()]
 ├── auth.ts                   # authComponent, createAuth, triggers
 ├── http.ts                   # authComponent.registerRoutes(http, createAuth)
-├── lib/auth.ts               # Shared auth utilities
+├── lib/permissions.ts        # The catalog: permissions and the roles that hold them
+├── lib/viewer.ts             # requireUser, requireViewer, authorize
+├── lib/functions.ts          # Gateway builders, the only importer of _generated/server
+├── authorization.test.ts     # Coverage and the role matrix
 ├── {domain}/
 │   ├── queries.ts            # Public queries
 │   ├── mutations.ts          # Public mutations
@@ -95,39 +93,22 @@ src/app/api/auth/[...all]/route.ts   # export const { GET, POST } = handler
 
 Reference internal functions as `internal.{domain}.internalQueries.fn`, not `.queries.`.
 
-## Auth Utilities (`convex/lib/auth.ts`)
+## The Caller (`convex/lib/viewer.ts`)
+
+`requireUser(ctx)` is the one place a session becomes an app user. Every builder and helper starts from it:
 
 ```typescript
-export async function getAuthUser(ctx, requestedUserId?): Promise<Doc<"users"> | null>
-export async function getAuthUserId(ctx, requestedUserId?): Promise<Id<"users"> | null>
-export async function requireAuth(ctx, requestedUserId?): Promise<Doc<"users">>
-export async function requireAuthUserId(ctx, requestedUserId?): Promise<Id<"users">>
-export async function requireAuthenticatedUserId(ctx, requestedUserId?): Promise<Id<"users">>
-export async function requireOwnership<T extends { userId: Id<"users"> }>(ctx, resource: T | null, name?): Promise<T>
-export async function requirePremium(ctx): Promise<Doc<"users">>
-export async function hasPremiumAccess(ctx): Promise<boolean>
-```
-
-Every helper builds on `getAuthUser()`, the one place a session becomes an app user:
-
-```typescript
-export async function getAuthUser(ctx: QueryCtx | MutationCtx, requestedUserId?: Id<"users">): Promise<Doc<"users"> | null> {
+export async function requireUser(ctx: QueryCtx | MutationCtx): Promise<Doc<"users">> {
   const authUser = await authComponent.safeGetAuthUser(ctx);
-  if (!authUser) return null;
-  const user = await ctx.db.query("users").withIndex("by_authId", (q) => q.eq("authId", authUser._id)).unique();
-  if (!user || (requestedUserId !== undefined && requestedUserId !== user._id)) return null;
+  const user = authUser && (await ctx.db.query("users").withIndex("by_authId", (q) => q.eq("authId", authUser._id)).unique());
+  if (!user) throw new ConvexError("Sign in to continue");
   return user;
 }
 ```
 
-## Frontend Hook (`src/hooks/use-auth-user.ts`)
+An app with roles adds `requireViewer` and `authorize` beside it, as `authorization.md` shows. An app where each user sees only their own rows checks `record.userId === ctx.user._id` and answers not found otherwise.
 
-```typescript
-export function useAuthUser() {
-  // { userId, user, isLoading, isAuthenticated, authArgs }
-  // authArgs builds query args with userId, or returns "skip"
-}
-```
+## Frontend
 
 Gate on Convex's auth state: `<Authenticated>`, `<Unauthenticated>`, `<AuthLoading>`, or `useConvexAuth()`. Better Auth's `useSession()` can report a signed-in user before Convex has the token, and an authenticated query run then throws.
 
@@ -145,49 +126,44 @@ Every list the UI shows comes from a query that already applied the view's filte
 ## Query & Mutation Shape
 
 ```typescript
-// Good: filter, paginate, and select fields inside the query
-export const listGoalsByStatus = query({
-  args: { userId: v.id("users"), status: goalStatus, paginationOpts: paginationOptsValidator },
+// Good: the caller comes from ctx; filter, paginate, and select fields inside the query
+export const listGoalsByStatus = userQuery({
+  args: { status: goalStatus, paginationOpts: paginationOptsValidator },
   handler: async (ctx, args) => {
-    const userId = await requireAuthenticatedUserId(ctx, args.userId);
     const result = await ctx.db
       .query("goals")
-      .withIndex("by_userId_status", (q) => q.eq("userId", userId).eq("status", args.status))
+      .withIndex("by_userId_status", (q) => q.eq("userId", ctx.user._id).eq("status", args.status))
       .paginate(args.paginationOpts);
     return { ...result, page: result.page.map(({ _id, title, status }) => ({ _id, title, status })) };
   },
 });
 
-// Good: authenticate, then filter by userId via index
-export const getGoals = query({
-  args: { userId: v.id("users") },
-  handler: async (ctx, args) => {
-    const userId = await requireAuthenticatedUserId(ctx, args.userId);
-    return ctx.db.query("goals").withIndex("by_userId", (q) => q.eq("userId", userId)).collect();
-  },
-});
-
-// Good: verify ownership before writing
-export const updateGoal = mutation({
+// Good: check the record before writing; another user's goal reads as not found
+export const updateGoal = userMutation({
   args: { goalId: v.id("goals"), title: v.string() },
   handler: async (ctx, args) => {
     const goal = await ctx.db.get(args.goalId);
-    await requireOwnership(ctx, goal, "Goal");
+    if (goal?.userId !== ctx.user._id) throw new ConvexError("Not found");
+    await ctx.db.patch(args.goalId, { title: args.title });
   },
 });
 
-// Bad: no userId filter, returns every row
+// Bad: the caller's id comes from the client
+export const getGoals = query({ args: { userId: v.id("users") }, handler: async (ctx, args) => /* ... */ null });
+
+// Bad: no owner filter, returns every row
 export const getAllGoals = query({ handler: async (ctx) => ctx.db.query("goals").collect() });
 
 // Bad: ships every goal to the client, which filters in the component
-const goals = useQuery(api.goals.queries.getGoals, authArgs);
+const goals = useQuery(api.goals.queries.listAll, {});
 const active = goals?.filter((goal) => goal.status === "active");
 ```
 
 ## Required Security Tests
 
-One negative authorization test per sensitive domain:
-1. Mismatched `userId` is rejected.
-2. Unauthenticated call is rejected.
-3. Non-admin actor cannot reach admin-only paths.
-4. An identity whose session was signed out or expired is rejected.
+`convex/authorization.test.ts`, as `authorization.md` describes, covers every public function:
+1. A signed-out call is refused.
+2. A stranger, a suspended member, and a member of another workspace get not found.
+3. Each role gets exactly what the catalog grants.
+4. A session that was signed out or expired is refused.
+5. A public function built outside the gateway, or missing from the test's table, fails the test.
