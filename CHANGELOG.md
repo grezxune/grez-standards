@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- A new rules version reaches a project on its next visit, not through a pull request in every project. Merging a version bump starts no builds.
+- `grez here` checks the repo that holds the current folder before an agent's first change. It fast-forwards this machine's grez-standards when it sits clean on `main`, at most one fetch an hour, then says when the repo's branch is behind its upstream or its block is behind the current rules. `--hook` prints nothing when there is nothing to do, for a session hook.
+- `grez changes <version>` prints the changelog entries of every version after the one a repo has.
+- The sync-rules skill's "Update a repo on a visit" lists the steps: pull, `grez sync .`, delete retired rules, apply each listed change, audit, and record the update in the repo's changelog. `grez sync --all --pr` is for a rollout someone asks for.
+
 ## 2.2.0 (2026-12-13)
 
 - The `deploy` part limits the no-workflows rule to private repos. An account's Actions minutes are one monthly pool, and GitHub stops every job when it runs out. A public repo may also run its checks in GitHub Actions, where standard runners are free, and its Vercel build still runs them. `deploy.no-workflows` now warns instead of failing, because `conform.sh` can't tell a public repo from a private one.

@@ -59,16 +59,33 @@ A project with the `ui` part also gets [`ui-library.mjs`](skills/standards/lint/
 
 ### Keeping every repo current
 
-A repo synced once and then forgotten drifts behind. The `grez` command keeps a registry of every project that carries the rules, in `~/.config/grez`, outside this repo, and checks each one against the current version:
+A new rules version reaches a project the next time someone works in it. Merging a version bump opens no pull requests and starts no builds. The `grez` command keeps a registry of every project that carries the rules, in `~/.config/grez`, outside this repo, and shows which ones are behind:
 
 ```bash
 grez discover ~/code --add     # track every repo with the block, here or on a sync branch
-grez status --prs              # each project's version, open sync pull request, and last check
-grez sync --all --pr           # bring every project current through a pull request
+grez status --behind           # each project still waiting for its next visit
+grez here                      # before the first change in a repo: is it behind?
 grez audit --all               # check each project against the rules it carries
 ```
 
-`sync --pr` never touches a project's checkout. It works in a temporary worktree off the remote, commits to the open sync pull request's branch or a new `feature/shared-rules`, pushes, and opens the pull request when none is open, then removes the worktree. `audit` runs [`conform.sh`](skills/audit/conform.sh), the static check of each rule a project carries, in seconds per repo. `audit --deep` also runs the full audit skill through Claude Code, read-only, and saves its report outside the repo.
+`grez here` checks the repo that holds the current folder. It first fast-forwards this machine's grez-standards checkout when it sits clean on `main`, fetching at most once an hour. Then it says when the repo's branch is behind its upstream, or when the repo's block is older than the current rules. The sync-rules skill's "Update a repo on a visit" has the steps an agent takes next, in the branch it works on: sync the block, apply what `grez changes <version>` lists, and run the audit.
+
+`grez here --hook` prints nothing when there is nothing to do, so a session hook can run it in the folder each session starts in. In Claude Code's `~/.claude/settings.json`, or Codex's `~/.codex/hooks.json`:
+
+```json
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [{ "type": "command", "command": "\"$HOME/.local/bin/grez\" here --hook || true", "timeout": 20 }]
+      }
+    ]
+  }
+}
+```
+
+To roll a version out now instead, `grez sync --all --pr` opens a pull request, and so a build, in every project. `sync --pr` never touches a project's checkout. It works in a temporary worktree off the remote, commits to the open sync pull request's branch or a new `feature/shared-rules`, pushes, and opens the pull request when none is open, then removes the worktree. `audit` runs [`conform.sh`](skills/audit/conform.sh), the static check of each rule a project carries, in seconds per repo. `audit --deep` also runs the full audit skill through Claude Code, read-only, and saves its report outside the repo.
 
 ### Authorization
 
@@ -134,9 +151,9 @@ To uninstall, delete the links.
 
 1. Edit a part in [`skills/standards/rules/`](skills/standards/rules), or the lint file.
 2. Bump [`VERSION`](VERSION) in the same commit, and add its heading to [`CHANGELOG.md`](CHANGELOG.md). A new part or rule is a minor bump, a wording fix is a patch, and a change to the block's format is a major bump.
-3. After it merges, run `grez sync --all --pr`.
+3. After it merges, each project picks the new version up on its next visit.
 
-`grez version` warns when the rules changed after the last bump, and `grez status --behind` lists every project that needs a sync.
+`grez version` warns when the rules changed after the last bump, and `grez status --behind` lists every project still waiting for its visit.
 
 ## Layout
 
@@ -145,7 +162,7 @@ skills/                    one folder per skill
 skills/standards/rules/    the shared rules, one file per part
 skills/standards/lint/     the UI lint file every repo with the ui part gets
 VERSION                    the rules version every synced block names
-bin/grez                   tracks projects, syncs them by pull request, and audits them
+bin/grez                   tracks projects, checks a repo on a visit, syncs, and audits
 cli/                       the grez commands
 scripts/install.sh         links the skills and the command into your home directory
 assets/                    README images
