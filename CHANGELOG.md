@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The audit's JavaScript budget depends on the kind of page. An app page gets 365 kB and counts as high past 650 kB. A content page keeps 200 kB and counts as high past 365 kB. The numbers follow the 75th-percentile baseline in "The Performance Inequality Gap, 2024". The old 200 kB budget for every route failed every signed-in page of a Next.js app with React and Convex, which start near 160 kB before their own code.
+
 ## 1.1.0 (2026-12-12)
 
 - The `install` part sets one pattern for apps that offer to install themselves on the home screen. One banner, mounted once, floats at the bottom without taking focus. While it shows, the page grows a bottom clearance and bottom-pinned pieces rise above it. It waits for a moment of value and a calm route. Chromium browsers install in one tap through a `beforeinstallprompt` event that an inline script keeps from the first paint, and every other browser gets numbered steps. It stays hidden inside the installed app, in in-app browsers, on desktop, and once the browser reports an install. Not now hides it for 30 days, Done after the steps for 90, a double tap counts once, and the third one stops it for good. The manifest carries an `id`, PNG and maskable icons, and a `related_applications` entry, and iOS gets an `apple-icon.png`.

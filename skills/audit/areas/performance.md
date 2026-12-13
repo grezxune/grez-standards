@@ -11,9 +11,12 @@ The defaults below hold unless the project's `AGENTS.md` sets its own. Measure r
 | Largest Contentful Paint | 2.5 s | 4 s |
 | Interaction to Next Paint (lab: Total Blocking Time) | 200 ms | 500 ms (lab: 600 ms) |
 | Cumulative Layout Shift | 0.1 | 0.25 |
-| JavaScript per route, compressed | 200 kB | 400 kB |
+| JavaScript per route, compressed: an app page | 365 kB | 650 kB |
+| JavaScript per route, compressed: a content page | 200 kB | 365 kB |
 
-A measure over budget is medium, and high past the last column. Verify: `lighthouse-*.json` summaries in `collect.txt`, or Speed Insights.
+A measure over budget is medium, and high past the last column. Verify: `lighthouse-*.json` summaries in `collect.txt`, the project's bundle budget output, or Speed Insights.
+
+An app page is one a person works in, usually signed in: a dashboard, an editor, a live view. A content page is one a person reads: marketing, docs, legal, a landing page. The two JavaScript rows follow the 75th-percentile baseline in Alex Russell's "The Performance Inequality Gap, 2024": an interactive page loads in 3 seconds with up to 365 kB of script and in 5 seconds with up to 650 kB. A content page gets less, because its words and pictures should show without script. Next.js with React and a Convex client starts near 160 kB before any of the app's own code.
 
 ## Checks
 
