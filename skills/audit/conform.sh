@@ -712,11 +712,19 @@ if carries deploy; then
     *) emit FAIL deploy.check-script "package.json has no check script" ;;
   esac
 
+  { grep -E '^\.github/workflows/[^/]+\.ya?ml$' "$tmp/files" || true; } > "$tmp/workflows"
+  if [ -s "$tmp/workflows" ]; then
+    emit FAIL deploy.no-workflows "GitHub workflows: $(paths < "$tmp/workflows")"
+  else
+    emit PASS deploy.no-workflows "no GitHub workflows"
+  fi
+
   # The root's vercel.json, or each Next app's when the root has none.
   if has vercel.json || [ "$napps" -eq 0 ]; then echo . > "$tmp/deploy-dirs"; else cp "$tmp/apps" "$tmp/deploy-dirs"; fi
   : > "$tmp/no-vercel"
   : > "$tmp/bad-build"
   : > "$tmp/no-script"
+  : > "$tmp/no-checks"
   deploys=0
   while IFS= read -r d; do
     p="$([ "$d" = . ] || echo "$d/")"
@@ -730,19 +738,40 @@ if carries deploy; then
       echo "$d" >> "$tmp/no-script"
       continue
     fi
-    # The script, and any file it runs, has to run convex deploy.
+    # The script, and the files it runs three levels down, such as a build
+    # script and the checks script that one calls, have to run the checks
+    # and convex deploy. Paths resolve from the app's folder, where the
+    # build runs.
     text="$script"
-    set -f
-    for tok in $script; do
-      tok="${tok#./}"
-      case "$tok" in
-        *.mjs|*.cjs|*.js|*.ts|*.mts|*.sh) [ ! -f "$p$tok" ] || text="$text $(cat "$p$tok")" ;;
-      esac
+    frontier="$script"
+    seen=" "
+    for _ in 1 2 3; do
+      found="$(grep -oE '[A-Za-z0-9_.@/-]+\.(sh|mjs|cjs|js|ts|mts)' <<< "$frontier" || true)"
+      frontier=""
+      set -f
+      for tok in $found; do
+        tok="${tok#./}"
+        case "$seen" in *" $tok "*) continue ;; esac
+        seen="$seen$tok "
+        [ -f "$p$tok" ] || continue
+        body="$(cat "$p$tok")"
+        text="$text
+$body"
+        frontier="$frontier
+$body"
+      done
+      set +f
     done
-    set +f
     if grep -qE "convex[[:space:]]+deploy|[\"']convex[\"'],[[:space:]]*[\"']deploy[\"']" <<< "$text"; then
       deploys=$((deploys + 1))
     fi
+    missing=""
+    grep -qE 'env[[:space:]]+-i' <<< "$text" || missing="env -i"
+    grep -qE 'lint' <<< "$text" || missing="${missing:+$missing, }lint"
+    grep -qE 'type-?check|tsc' <<< "$text" || missing="${missing:+$missing, }typecheck"
+    # NODE_ENV=test is part of the clean environment, not a test run.
+    sed 's/NODE_ENV=test//g' <<< "$text" | grep -qE 'test' || missing="${missing:+$missing, }tests"
+    [ -z "$missing" ] || echo "$(echo "$d" | named) ($missing)" >> "$tmp/no-checks"
   done < "$tmp/deploy-dirs"
   problems=""
   [ ! -s "$tmp/no-vercel" ] || problems="no vercel.json in $(named < "$tmp/no-vercel" | paths)"
@@ -755,6 +784,13 @@ if carries deploy; then
     emit FAIL deploy.build-command "$problems"
   else
     emit PASS deploy.build-command "bun run build:vercel$([ ! -s "$tmp/backends" ] || echo ", with convex deploy")"
+  fi
+  if [ -s "$tmp/no-checks" ]; then
+    emit FAIL deploy.build-checks "build:vercel is missing checks in $(paths < "$tmp/no-checks")"
+  elif [ "$(count < "$tmp/no-script")" -eq "$(count < "$tmp/deploy-dirs")" ]; then
+    emit SKIP deploy.build-checks "no build:vercel script"
+  else
+    emit PASS deploy.build-checks "build:vercel runs lint, typecheck, and tests under env -i"
   fi
 
   { grep -E '(^|/)vercel\.json$' "$tmp/files" || true; } > "$tmp/vercel-files"

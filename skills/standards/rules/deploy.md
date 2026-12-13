@@ -1,9 +1,9 @@
 ## Where work runs
 
-Work that a CI pipeline or a scheduled workflow would do runs where the app already runs:
+Work that a CI pipeline or a scheduled workflow would do runs where the app already runs. A repo has no GitHub Actions workflows in `.github/workflows/`. Each job a workflow would run goes to one of these places:
 
-- **Checks** run locally. The `check` script runs lint, typecheck, and tests, and passes before every push.
-- **Deploy steps** run in the Vercel build. `vercel.json` sets `buildCommand` to `bun run build:vercel`. With Convex, that script runs `convex deploy --cmd 'bun run build'` with the deployment's `CONVEX_DEPLOY_KEY`, so the backend ships first and a failed backend deploy fails the build. A production build without the key fails too. Any other step a deploy needs, such as codegen, a schema check, or database migrations, goes in the same script.
+- **Checks** run first in the Vercel build. `vercel.json` sets `buildCommand` to `bun run build:vercel`, and that script starts with lint, typecheck, and tests. They run under `env -i` with only `PATH`, `HOME`, `TMPDIR`, `CI=1`, and `NODE_ENV=test`, so tests never see the build's secrets. A failed check fails the build before anything deploys. In a monorepo, each app's build checks that app and the shared packages. The `check` script runs the same checks locally and passes before every push.
+- **Deploy steps** run in the same script, after the checks. With Convex, it runs `convex deploy --cmd 'bun run build'` with the deployment's `CONVEX_DEPLOY_KEY`, so the backend ships first and a failed backend deploy fails the build. A production build without the key fails too. Any other step a deploy needs, such as codegen, a schema check, database migrations, or a deploy to a second host, goes in the same script, and its secrets live in the Vercel project's environment.
 - **Previews** are Vercel preview deployments, one for each pushed branch.
 - **Scheduled work** runs as Convex cron jobs in `convex/crons.ts`, each calling an internal function. An app without Convex uses Vercel Cron in `vercel.json`, calling a route handler that checks `CRON_SECRET`.
 - **Background work**, such as follow-ups after a webhook, retries, and slow imports, runs in Convex scheduled functions through `ctx.scheduler`. An app without Convex runs short follow-ups in `after()` from `next/server`, and longer work as a Vercel Cron job that picks up queued rows.
