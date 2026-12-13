@@ -29,7 +29,7 @@ usage() {
 }
 
 # The parts sync.sh knows, in its order, and the ones every project carries.
-known="quality next code ui security authorization deploy git writing prds convex"
+known="quality next code ui install security authorization deploy git writing prds convex"
 always="quality code security git writing"
 
 parts_arg=""
@@ -422,6 +422,88 @@ if carries ui; then
     emit FAIL ui.dialogs "browser dialogs in $(count < "$tmp/dialogs") file(s): $(paths < "$tmp/dialogs")"
   else
     emit PASS ui.dialogs "no alert(), confirm() or prompt() in $(count < "$tmp/ui-code") source files"
+  fi
+fi
+
+# install
+if carries install; then
+  q="[\"'\`]"
+  # The web app manifest: a metadata file in a Next.js app folder, a
+  # .webmanifest, or public/manifest.json. Keys match quoted or not, so one
+  # pattern reads manifest.ts and manifest.json.
+  { grep -E '(^|/)(src/)?app/manifest\.([cm]?[jt]s|json|webmanifest)$|(^|/)[^/]+\.webmanifest$|(^|/)public/manifest\.json$' "$tmp/files" || true; } > "$tmp/manifests"
+  if [ ! -s "$tmp/manifests" ]; then
+    emit FAIL install.manifest "no app/manifest.ts, .webmanifest or public/manifest.json"
+  else
+    : > "$tmp/manifest-gaps"
+    : > "$tmp/no-related"
+    while IFS= read -r m; do
+      gaps=""
+      grep -qE "(^|[^A-Za-z0-9_\$])$q?id$q?[[:space:]]*:" "$m" || gaps="$gaps, id"
+      grep -qE "(^|[^A-Za-z0-9_\$])$q?start_url$q?[[:space:]]*:" "$m" || gaps="$gaps, start_url"
+      grep -qE "(^|[^A-Za-z0-9_\$])$q?display$q?[[:space:]]*:[[:space:]]*${q}standalone$q" "$m" || gaps="$gaps, display standalone"
+      grep -qF 192x192 "$m" || gaps="$gaps, 192 icon"
+      grep -qF 512x512 "$m" || gaps="$gaps, 512 icon"
+      grep -qE "purpose$q?[[:space:]]*:[[:space:]]*$q[^\"'\`]*maskable" "$m" || gaps="$gaps, maskable icon"
+      if ! grep -qE "related_applications$q?[[:space:]]*:" "$m"; then
+        echo "$m" >> "$tmp/no-related"
+        [ -z "$gaps" ] || gaps="$gaps, related_applications"
+      fi
+      [ -z "$gaps" ] || echo "$m has no ${gaps#, }" >> "$tmp/manifest-gaps"
+    done < "$tmp/manifests"
+    if [ -s "$tmp/manifest-gaps" ]; then
+      emit FAIL install.manifest "$(awk 'NF { s = s (s == "" ? "" : "; ") $0 } END { print s }' "$tmp/manifest-gaps")"
+    elif [ -s "$tmp/no-related" ]; then
+      emit WARN install.manifest "no related_applications in $(paths < "$tmp/no-related"), so Android can't report the app as installed"
+    else
+      emit PASS install.manifest "id, start_url, standalone, 192, 512 and maskable icons, and related_applications in $(paths < "$tmp/manifests")"
+    fi
+  fi
+
+  # iOS reads apple-icon.png in an app folder, public/apple-touch-icon.png,
+  # or a link tag.
+  { grep -E '(^|/)(src/)?app/apple-icon[0-9]*\.(png|jpe?g|[cm]?[jt]sx?)$|(^|/)public/apple-touch-icon[^/]*\.png$' "$tmp/files" || true; } > "$tmp/apple-icons"
+  if [ ! -s "$tmp/apple-icons" ]; then
+    { cat "$tmp/code"; grep -E '\.html?$' "$tmp/files" || true; } > "$tmp/apple-src"
+    grep_in "$tmp/apple-src" -lF apple-touch-icon > "$tmp/apple-icons"
+  fi
+  if [ -s "$tmp/apple-icons" ]; then
+    emit PASS install.apple-icon "$(paths < "$tmp/apple-icons")"
+  else
+    emit FAIL install.apple-icon "no apple-icon.png in an app folder, and no apple-touch-icon in source"
+  fi
+
+  narrow "$tmp/code" "$tmp/install-event" beforeinstallprompt
+  grep_in "$tmp/install-event" -lF preventDefault | sort -u > "$tmp/capture"
+  if [ -s "$tmp/capture" ]; then
+    emit PASS install.capture "beforeinstallprompt kept with preventDefault in $(paths < "$tmp/capture")"
+  elif [ -s "$tmp/install-event" ]; then
+    emit FAIL install.capture "beforeinstallprompt in $(paths < "$tmp/install-event"), and none of those files calls preventDefault"
+  else
+    emit FAIL install.capture "no source file listens for beforeinstallprompt"
+  fi
+
+  # One listener per Next app. A file outside every app counts with the root.
+  grep_in "$tmp/install-event" -lE "addEventListener[[:space:]]*\([[:space:]]*${q}beforeinstallprompt$q|onbeforeinstallprompt[[:space:]]*=" | sort -u > "$tmp/install-listeners"
+  awk -v apps="$tmp/apps" '
+    BEGIN { while ((getline a < apps) > 0) if (a != ".") app[++n] = a }
+    { best = "."; for (i = 1; i <= n; i++) if (index($0, app[i] "/") == 1 && length(app[i]) > length(best)) best = app[i]
+      c[best]++; f[best] = f[best] (c[best] > 1 ? "\n" : "") $0 }
+    END { for (a in c) if (c[a] > 1) print f[a] }' "$tmp/install-listeners" > "$tmp/extra-listeners"
+  if [ -s "$tmp/extra-listeners" ]; then
+    emit WARN install.one-offer "more than one beforeinstallprompt listener in an app: $(paths < "$tmp/extra-listeners")"
+  elif [ -s "$tmp/install-listeners" ]; then
+    emit PASS install.one-offer "one beforeinstallprompt listener per app, in $(paths < "$tmp/install-listeners")"
+  else
+    emit PASS install.one-offer "no beforeinstallprompt listener"
+  fi
+
+  narrow "$tmp/code" "$tmp/display-mode" display-mode
+  grep_in "$tmp/display-mode" -lE 'display-mode:[[:space:]]*standalone' | sort -u > "$tmp/standalone"
+  if [ -s "$tmp/standalone" ]; then
+    emit PASS install.standalone "display-mode: standalone checked in $(paths < "$tmp/standalone")"
+  else
+    emit FAIL install.standalone "no source file checks display-mode: standalone"
   fi
 fi
 

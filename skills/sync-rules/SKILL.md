@@ -23,6 +23,7 @@ The marker names the block's parts. Everything outside the block belongs to the 
 |---|---|
 | `next` | The repo has a Next.js app. |
 | `ui` | The repo has UI. |
+| `install` | The app offers to install itself on the home screen. |
 | `authorization` | People sign in and hold more than one role, in the app or inside a shared record such as a team, workspace, or league. |
 | `deploy` | The repo deploys to Vercel. |
 | `prds` | The repo has `prds/`. |

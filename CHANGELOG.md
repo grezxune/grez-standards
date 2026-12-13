@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0 (2026-12-12)
+
+- The `install` part sets one pattern for apps that offer to install themselves on the home screen. One banner, mounted once, floats at the bottom without taking focus. While it shows, the page grows a bottom clearance and bottom-pinned pieces rise above it. It waits for a moment of value and a calm route. Chromium browsers install in one tap through a `beforeinstallprompt` event that an inline script keeps from the first paint, and every other browser gets numbered steps. It stays hidden inside the installed app, in in-app browsers, on desktop, and once the browser reports an install. Not now hides it for 30 days, Done after the steps for 90, a double tap counts once, and the third one stops it for good. The manifest carries an `id`, PNG and maskable icons, and a `related_applications` entry, and iOS gets an `apple-icon.png`.
+- The `install-banner` skill is the part's reference build, copied from Rumpus: a pure decision function with a named reason for each way the banner hides, the platform table as of December 2026, the library pieces, tests, and the steps to verify it in a browser.
+- `conform.sh` checks a project with the `install` part for a complete manifest, an iOS icon, a captured install event, one listener per app, and a standalone check. The audit's design rubric reads those checks.
+
 ## 1.0.0 (2026-12-11)
 
 The first numbered version of the shared rules. Blocks synced before it read as unversioned.

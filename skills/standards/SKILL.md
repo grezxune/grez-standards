@@ -28,4 +28,5 @@ In a repo with no `AGENTS.md`, read every part that applies before writing code:
 - `rules/deploy.md`: an app deployed on Vercel. It says where checks, deploy steps, scheduled work, and backups run.
 - `rules/authorization.md`: an app where people sign in and hold more than one role, in the app or inside a shared record. `../convex/authorization.md` is its reference build in Convex.
 - `rules/ui.md`: any UI. Copy `lint/ui-library.mjs` to the repo's `eslint/` folder and spread `uiLibrary()` in each app's eslint config.
+- `rules/install.md`: an app that offers to install itself on the home screen. `../install-banner/SKILL.md` is its reference build.
 - `rules/prds.md` and `rules/convex.md` point at project docs. A repo without those docs uses `../prd/SKILL.md` and `../convex/SKILL.md` instead.

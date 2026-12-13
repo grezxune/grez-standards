@@ -10,4 +10,5 @@ Every screen comes from the component library, works for every user, and fits ev
 - **Both themes work.** Light and dark themes both pass contrast, the app follows the device until the user picks one, and the control offers System, Light, and Dark. Verify: load each main route in each theme. Miss: medium.
 - **Every state is designed.** Every view that loads data has loading, empty, error, and long-text states. Verify: the gallery and each view's code. Miss: medium.
 - **Forms guide the user.** Every field has a label, errors show beside the field that caused them, submit shows progress and blocks double sends, and server errors reach the user in words. Verify: use each main form. Miss: medium.
+- **The install offer follows the pattern.** An app with the `install` part offers one banner, captures the install event, and hides the banner once the app is installed. Verify: `conform.txt` (the `install.*` checks). Miss: medium.
 - **Copy is plain.** UI text follows the writing rules, with no placeholder text left in. Verify: read each main route. Miss: low.
