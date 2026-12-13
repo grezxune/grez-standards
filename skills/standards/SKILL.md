@@ -1,11 +1,11 @@
 ---
 name: standards
-description: Default stack, code, UI, and security rules. Use before writing app code in a repo with no AGENTS.md.
+description: How Grez Studios builds apps, with the default stack and the code, UI, and security rules. Use before writing app code in a repo with no AGENTS.md.
 ---
 
 # Standards
 
-My defaults for web apps. A repo's own `AGENTS.md` replaces them.
+Grez Studios' defaults for web apps. A repo's own `AGENTS.md` replaces them.
 
 ## Default stack
 

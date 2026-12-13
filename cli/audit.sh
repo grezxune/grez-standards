@@ -1,8 +1,8 @@
-# ai-tools audit. Sourced by bin/ai-tools.
+# grez audit. Sourced by bin/grez.
 #
 # Each run of conform.sh is saved as state/<key>.conform: a first line of
 #   <date>	<pass>	<warn>	<fail>	<skip>	<version>
-# then the script's full output, so `ai-tools status` can show it.
+# then the script's full output, so `grez status` can show it.
 
 # Runs conform.sh on one project, saves the result, and prints it. Returns 1
 # when any check fails.
@@ -15,7 +15,7 @@ conform_one() {
     base="$(base_branch "$dir")"
     git -C "$dir" fetch -q origin "$base" 2>/dev/null || true
     if git -C "$dir" rev-parse --verify -q "origin/$base" >/dev/null; then
-      tmp="$(mktemp -d "${TMPDIR:-/tmp}/ai-tools-audit.XXXXXX")"
+      tmp="$(mktemp -d "${TMPDIR:-/tmp}/grez-audit.XXXXXX")"
       if git -C "$dir" worktree add -q --detach "$tmp/tree" "origin/$base" 2>/dev/null; then
         target="$tmp/tree"; where="origin/$base"
       else
@@ -56,7 +56,7 @@ deep_one() {
   command -v claude >/dev/null 2>&1 || { echo "$name: claude is not installed, so --deep can't run"; return 1; }
   mkdir -p "$STATE_DIR/reports"
   report="$STATE_DIR/reports/$(state_key "$dir")-$(date +%F).md"
-  prompt="Run a full audit of this repository with the audit skill at $AI_TOOLS_HOME/skills/audit/SKILL.md. This run is read-only: change no file in the repository, and stop after step 4, writing nothing to audits/. Run $CONFORM_SH on the repo as well, and count each FAIL it prints as a finding in its area. Print the finished report, in the skill's report format, as your final message, and nothing after it."
+  prompt="Run a full audit of this repository with the audit skill at $GREZ_HOME/skills/audit/SKILL.md. This run is read-only: change no file in the repository, and stop after step 4, writing nothing to audits/. Run $CONFORM_SH on the repo as well, and count each FAIL it prints as a finding in its area. Print the finished report, in the skill's report format, as your final message, and nothing after it."
   echo "$name: running the full audit. This takes several minutes."
   if (cd "$dir" && claude -p "$prompt" --allowedTools "Read Grep Glob Bash" --disallowedTools "Edit Write NotebookEdit") > "$report" 2>"$report.err" </dev/null; then
     rm -f "$report.err"
@@ -82,7 +82,7 @@ cmd_audit() {
   [ -x "$CONFORM_SH" ] || [ -f "$CONFORM_SH" ] || die "missing $CONFORM_SH"
   paths="$(select_projects "$all" ${args[@]+"${args[@]}"})"
   count="$(printf '%s\n' "$paths" | grep -c .)"
-  AUDIT_TABLE="$(mktemp "${TMPDIR:-/tmp}/ai-tools-audit.XXXXXX")"
+  AUDIT_TABLE="$(mktemp "${TMPDIR:-/tmp}/grez-audit.XXXXXX")"
   while IFS= read -r path; do
     [ -n "$path" ] || continue
     if [ ! -d "$path" ]; then echo "$path: folder missing"; failed=$((failed + 1)); continue; fi

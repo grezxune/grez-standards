@@ -100,11 +100,11 @@ else
 fi
 
 # The shared rules block and the UI lint wiring.
-if grep -q 'BEGIN:ai-tools-rules' "$repo/AGENTS.md" 2>/dev/null; then
+if grep -q -e 'BEGIN:grez-standards' -e 'BEGIN:ai-tools-rules' "$repo/AGENTS.md" 2>/dev/null; then
   run "shared rules current (sync.sh --check)" sync-check.txt "$here/../sync-rules/sync.sh" --check .
 else
-  echo "AGENTS.md has no ai-tools-rules block" > "$out/sync-check.txt"
-  note "FAIL  shared rules: AGENTS.md has no ai-tools-rules block"
+  echo "AGENTS.md has no grez-standards block" > "$out/sync-check.txt"
+  note "FAIL  shared rules: AGENTS.md has no grez-standards block"
 fi
 
 # Static checks of each rule the project carries. The rubrics cite conform.txt.

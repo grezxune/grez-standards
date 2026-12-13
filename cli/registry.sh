@@ -1,4 +1,4 @@
-# ai-tools add, remove, and discover. Sourced by bin/ai-tools.
+# grez add, remove, and discover. Sourced by bin/grez.
 
 cmd_add() {
   local base="" set_base=0 dirs=() d path
@@ -11,7 +11,7 @@ cmd_add() {
     esac
     shift
   done
-  [ ${#dirs[@]} -gt 0 ] || die "usage: ai-tools add <folder>... [--base <branch>]"
+  [ ${#dirs[@]} -gt 0 ] || die "usage: grez add <folder>... [--base <branch>]"
   ensure_registry
   for d in "${dirs[@]}"; do
     # A tracked project's name works too, to change its base.
@@ -36,7 +36,7 @@ cmd_add() {
 }
 
 cmd_remove() {
-  [ $# -gt 0 ] || die "usage: ai-tools remove <project>..."
+  [ $# -gt 0 ] || die "usage: grez remove <project>..."
   local arg path
   for arg in "$@"; do
     path="$(resolve_project "$arg")"
@@ -60,7 +60,7 @@ cmd_discover() {
   done
   [ ${#roots[@]} -gt 0 ] || roots=(.)
   ensure_registry
-  rows="$(mktemp "${TMPDIR:-/tmp}/ai-tools-discover.XXXXXX")"
+  rows="$(mktemp "${TMPDIR:-/tmp}/grez-discover.XXXXXX")"
   printf 'TRACKED\tRULES\tSYNC BRANCH\tKIND\tPATH\n' > "$rows"
   for root in "${roots[@]}"; do
     root="$(abs_dir "$root")" || die "no such folder: $root"
@@ -96,6 +96,6 @@ cmd_discover() {
   rm -f "$rows"
   if [ $add -eq 1 ]; then
     echo
-    echo "Added the repos that carry the rules block, here or on a sync branch. A repo without it needs its first sync, by the sync-rules skill, then: ai-tools add <folder>"
+    echo "Added the repos that carry the rules block, here or on a sync branch. A repo without it needs its first sync, by the sync-rules skill, then: grez add <folder>"
   fi
 }

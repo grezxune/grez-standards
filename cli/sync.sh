@@ -1,4 +1,4 @@
-# ai-tools sync. Sourced by bin/ai-tools.
+# grez sync. Sourced by bin/grez.
 
 # Parts for a sync: --parts wins, else the block's parts plus any --add-part.
 sync_parts() {
@@ -54,7 +54,7 @@ sync_pr() {
   read -r pr_number pr_head pr_base <<< "$(open_sync_pr "$dir")" || true
   # An open pull request keeps the base it already has.
   base="${base_arg:-${pr_base:-$(base_branch "$dir")}}"
-  git -C "$dir" rev-parse --verify -q "origin/$base" >/dev/null || { echo "$name: origin has no $base branch. Set one with ai-tools add $dir --base <branch>."; return 1; }
+  git -C "$dir" rev-parse --verify -q "origin/$base" >/dev/null || { echo "$name: origin has no $base branch. Set one with grez add $dir --base <branch>."; return 1; }
 
   if [ -n "${pr_head:-}" ]; then
     branch="$pr_head"; start="origin/$pr_head"
@@ -76,7 +76,7 @@ sync_pr() {
     fi
   fi
 
-  tmp="$(mktemp -d "${TMPDIR:-/tmp}/ai-tools-sync.XXXXXX")"
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/grez-sync.XXXXXX")"
   work="$tmp/$(basename "$dir")"
   cleanup_worktree() {
     git -C "$dir" worktree remove --force "$work" >/dev/null 2>&1 || true
@@ -114,7 +114,7 @@ sync_pr() {
 
   after="$(marker_line < "$work/AGENTS.md")"
   added="$(added_words "$old_parts" "$(marker_parts "$after")")"
-  commit_body="Rules version $version from ai-tools, with the parts: $(marker_parts "$after")."
+  commit_body="Rules version $version from grez-standards, with the parts: $(marker_parts "$after")."
   [ -z "$added" ] || commit_body="$commit_body Adds: $added."
   git -C "$work" add -A -- AGENTS.md CLAUDE.md
   [ ! -e "$work/eslint/ui-library.mjs" ] || git -C "$work" add -- eslint/ui-library.mjs
@@ -128,12 +128,12 @@ sync_pr() {
   fi
 
   if [ -n "$pr_number" ]; then
-    body="Synced to version $version of the shared rules.${added:+ Adds the $added part.} The changes are in the ai-tools changelog: https://github.com/grezxune/ai-tools/blob/main/CHANGELOG.md"
+    body="Synced to version $version of the shared rules.${added:+ Adds the $added part.} The changes are in the grez-standards changelog: https://github.com/grezxune/grez-standards/blob/main/CHANGELOG.md"
     [ -z "$note" ] || body="$body"$'\n\n'"$note"
     (cd "$work" && gh pr comment "$pr_number" --body "$body" >/dev/null 2>&1) || true
     echo "$name: updated pull request #$pr_number on $branch"
   else
-    body="## Summary"$'\n\n'"\`AGENTS.md\` carries version $version of the shared rules from [ai-tools](https://github.com/grezxune/ai-tools), in the block that \`sync.sh\` rewrites. The ai-tools changelog lists what changed."$'\n\n'"- Parts: $(marker_parts "$after")"
+    body="## Summary"$'\n\n'"\`AGENTS.md\` carries version $version of the shared rules from [grez-standards](https://github.com/grezxune/grez-standards), in the block that \`sync.sh\` rewrites. The grez-standards changelog lists what changed."$'\n\n'"- Parts: $(marker_parts "$after")"
     [ -z "$added" ] || body="$body"$'\n'"- Added: $added"
     body="$body"$'\n\n'"No runtime code changes."
     [ -z "$note" ] || body="$body"$'\n\n'"$note"

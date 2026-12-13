@@ -1,6 +1,6 @@
 ## Install banner
 
-An app that offers to install itself on the home screen does it one way, so every app asks at the same kind of moment and backs off the same way. The `install-banner` skill in https://github.com/grezxune/ai-tools is the reference build.
+An app that offers to install itself on the home screen does it one way, so every app asks at the same kind of moment and backs off the same way. The `install-banner` skill in https://github.com/grezxune/grez-standards is the reference build.
 
 - **One offer.** One install banner per app, mounted once at the root. It is a floating card at the bottom, built from the component library: the app's mark, a one-line reason to install, Not now, and Install or Show me how. It takes no focus and leaves the page usable. While it shows, the page grows a bottom clearance of its height, and every piece pinned to the bottom, such as a sticky action bar, rises above it.
 - **The moment.** The banner shows only after the person reaches a moment of value, such as finishing a game or saving a first item, and only on routes in an allowlist of calm screens. Screens a person has to finish stay clear: sign-in, checkout, onboarding, form pages, and live sessions. A new route stays clear until someone adds it.

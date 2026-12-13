@@ -3,7 +3,7 @@
  * components compose its components with named options, so a change to one
  * component reaches every screen. /dev/ui shows every component.
  *
- * This file comes from the shared rules at https://github.com/grezxune/ai-tools
+ * This file comes from the shared rules at https://github.com/grezxune/grez-standards
  * (skills/standards/lint/ui-library.mjs), and every sync overwrites it. Change
  * it there. A project's own choices go in the options, in its eslint config.
  *

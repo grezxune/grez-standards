@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Writes the shared rules into a project's AGENTS.md, between
-#   <!-- BEGIN:ai-tools-rules v<version> <parts> -->  and  <!-- END:ai-tools-rules -->
+#   <!-- BEGIN:grez-standards v<version> <parts> -->  and  <!-- END:grez-standards -->
 # The version is the repo's VERSION file, so a project shows which rules it has.
+# A block synced before 2.0.0 carries the old ai-tools-rules marker. A run
+# reads it and writes the new marker in its place.
 # Each part is a file in ../standards/rules, copied word for word. With the
 # ui part it also copies ../standards/lint/ui-library.mjs to eslint/ in the
 # repo, and checks that each Next.js app's eslint config imports it.
@@ -24,13 +26,15 @@ parts_dir="$here/../standards/rules"
 lint_src="$here/../standards/lint/ui-library.mjs"
 version="$(tr -d '[:space:]' < "$here/../../VERSION")"
 order=(quality next code ui install security authorization deploy git writing prds convex)
-begin_tag='<!-- BEGIN:ai-tools-rules'
-end_tag='<!-- END:ai-tools-rules -->'
+begin_tag='<!-- BEGIN:grez-standards'
+end_tag='<!-- END:grez-standards -->'
+legacy_begin='<!-- BEGIN:ai-tools-rules'
+legacy_end='<!-- END:ai-tools-rules -->'
 next_begin='<!-- BEGIN:nextjs-agent-rules -->'
 next_end='<!-- END:nextjs-agent-rules -->'
 
 usage() {
-  sed -n '2,19s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
+  sed -n '2,21s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
   exit 2
 }
 
@@ -108,7 +112,7 @@ render() {
   echo
   echo "## Shared rules"
   echo
-  echo "This block is copied from version $version of the shared rules at https://github.com/grezxune/ai-tools, and every sync rewrites it, so a change belongs there. A rule elsewhere in this file wins over a rule here."
+  echo "This block is copied from version $version of the shared rules at https://github.com/grezxune/grez-standards, and every sync rewrites it, so a change belongs there. A rule elsewhere in this file wins over a rule here."
   for p in $parts; do
     echo
     sed 's/^#/##/' "$parts_dir/$p.md"
@@ -138,20 +142,25 @@ for target in "${targets[@]}"; do
   fi
 
   existing_parts=""
+  # The tags this file's block uses: the current ones, or the old ones.
+  file_begin="$begin_tag"; file_end="$end_tag"
+  if [ -f "$file" ] && [ "$(count_of "$file" "$begin_tag")" -eq 0 ] && [ "$(count_of "$file" "$legacy_begin")" -gt 0 ]; then
+    file_begin="$legacy_begin"; file_end="$legacy_end"
+  fi
   if [ -f "$file" ]; then
-    begins="$(count_of "$file" "$begin_tag")"
-    ends="$(count_of "$file" "$end_tag")"
+    begins="$(count_of "$file" "$file_begin")"
+    ends="$(count_of "$file" "$file_end")"
     if [ "$begins" -gt 1 ] || [ "$begins" != "$ends" ]; then
       echo "broken block: $file has $begins begin and $ends end markers" >&2
       status=1; continue
     fi
     if [ "$begins" -eq 1 ]; then
-      if [ "$(line_of "$file" "$begin_tag")" -gt "$(line_of "$file" "$end_tag")" ]; then
+      if [ "$(line_of "$file" "$file_begin")" -gt "$(line_of "$file" "$file_end")" ]; then
         echo "broken block: $file has its end marker before its begin marker" >&2
         status=1; continue
       fi
       # The marker's words are parts, after an optional version such as v1.0.0.
-      existing_parts="$(sed -n "s/^$begin_tag \(.*\) -->$/\1/p" "$file" | head -1 | tr ' ' '\n' | { grep -v '^v[0-9]' || true; } | tr '\n' ' ' | sed 's/ *$//')"
+      existing_parts="$(sed -n "s/^$file_begin \(.*\) -->$/\1/p" "$file" | head -1 | tr ' ' '\n' | { grep -v '^v[0-9]' || true; } | tr '\n' ' ' | sed 's/ *$//')"
     fi
   fi
 
@@ -168,7 +177,7 @@ for target in "${targets[@]}"; do
 
   if [ -n "$existing_parts" ]; then
     # Replace the block in place.
-    awk -v begin="$begin_tag" -v end="$end_tag" -v blockfile="$block" '
+    awk -v begin="$file_begin" -v end="$file_end" -v blockfile="$block" '
       index($0, begin) == 1 { while ((getline line < blockfile) > 0) print line; skip = 1; next }
       skip && index($0, end) == 1 { skip = 0; next }
       !skip { print }

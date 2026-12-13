@@ -7,7 +7,7 @@
 #   conform.sh [--parts "<parts>"] <repo>
 #
 #   --parts   Parts to check, such as "quality code security git writing".
-#             By default they come from the ai-tools-rules block in the
+#             By default they come from the grez-standards block in the
 #             repo's AGENTS.md. With no block, the always-on parts are
 #             checked and the block is reported missing.
 #
@@ -52,12 +52,14 @@ today="$(date +%F)"
 
 # The block marker names the parts, after an optional version such as v1.0.0.
 set -f
-marker="$(awk 'index($0, "<!-- BEGIN:ai-tools-rules") == 1 { print; exit }' AGENTS.md 2>/dev/null || true)"
+# Blocks synced before 2.0.0 carry the old ai-tools-rules marker.
+marker="$(awk 'index($0, "<!-- BEGIN:grez-standards") == 1 || index($0, "<!-- BEGIN:ai-tools-rules") == 1 { print; exit }' AGENTS.md 2>/dev/null || true)"
 version="none"
 block_parts=""
 if [ -n "$marker" ]; then
   version="unversioned"
-  words="${marker#<!-- BEGIN:ai-tools-rules}"
+  words="${marker#<!-- BEGIN:grez-standards}"
+  words="${words#<!-- BEGIN:ai-tools-rules}"
   words="${words%%-->*}"
   for w in $words; do
     case "$w" in
@@ -197,7 +199,7 @@ sync_out="$tmp/sync.txt"
 if ! has AGENTS.md; then
   emit FAIL rules.block "no AGENTS.md"
 elif [ "$version" = none ]; then
-  emit FAIL rules.block "AGENTS.md has no ai-tools-rules block"
+  emit FAIL rules.block "AGENTS.md has no grez-standards block"
 elif bash "$here/../sync-rules/sync.sh" --check "$repo" > "$sync_out" 2>&1; then
   emit PASS rules.block "AGENTS.md block, lint file and CLAUDE.md are current"
 else
@@ -211,9 +213,9 @@ fi
 
 current="$(tr -d '[:space:]' < "$tools/VERSION" 2>/dev/null || true)"
 if [ "$version" = none ]; then
-  emit SKIP rules.version "no ai-tools-rules block"
+  emit SKIP rules.version "no grez-standards block"
 elif [ -z "$current" ]; then
-  emit SKIP rules.version "no VERSION file in ai-tools"
+  emit SKIP rules.version "no VERSION file in grez-standards"
 elif [ "$version" = unversioned ]; then
   emit WARN rules.version "unversioned, current is v$current"
 elif [ "${version#v}" = "$current" ]; then

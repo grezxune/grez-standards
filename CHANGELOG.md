@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 2.0.0 (2026-12-12)
+
+The standards moved out of ai-tools into this repo, grez-standards, with their history. ai-tools keeps the rules for how agents behave. This repo holds how Grez Studios builds apps: the default stack, the shared rules every project carries, and the skills and command that keep them current. Entries before 2.0.0 come from ai-tools and include changes to files that stayed there.
+
+- The block's marker is `grez-standards`: `<!-- BEGIN:grez-standards v2.0.0 <parts> -->` and `<!-- END:grez-standards -->`. `sync.sh` reads a block with the old `ai-tools-rules` marker and writes the new marker in its place. `conform.sh`, `collect.sh`, and the command read both.
+- The block's header, the lint file, and the `quality` and `install` parts link to this repo.
+- The `ai-tools` command is now `grez`. Its registry lives in `~/.config/grez`, or `$GREZ_CONFIG_DIR`.
+- `scripts/install.sh` links each skill into `~/.claude/skills` and `~/.agents/skills` one folder at a time, so skills from other repos and tools sit beside them, and links `bin/grez` into `~/.local/bin`.
+- The `deploy` part offers to move a new domain's DNS to Vercel, a rule that sat in the global agent rules before. It turns on the Vercel DNS zone before the nameservers switch.
 - The audit's JavaScript budget depends on the kind of page. An app page gets 365 kB and counts as high past 650 kB. A content page keeps 200 kB and counts as high past 365 kB. The numbers follow the 75th-percentile baseline in "The Performance Inequality Gap, 2024". The old 200 kB budget for every route failed every signed-in page of a Next.js app with React and Convex, which start near 160 kB before their own code.
 
 ## 1.1.0 (2026-12-12)

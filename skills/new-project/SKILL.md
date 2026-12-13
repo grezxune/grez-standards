@@ -62,9 +62,9 @@ The copies in `prds/` and `docs/` drop the frontmatter, address any contributor 
 ## Project notes
 {Facts a contributor can't get from reading the code: domain terms, non-obvious architecture, gotchas. Omit for a new project.}
 
-<!-- BEGIN:ai-tools-rules ... -->
+<!-- BEGIN:grez-standards ... -->
 {Written by the sync. Never edited by hand.}
-<!-- END:ai-tools-rules -->
+<!-- END:grez-standards -->
 ```
 
 Write the project's own sections for any contributor: one imperative line per rule, every path inside the repo, "we" or the reader, never "me". Keep them under 80 lines.

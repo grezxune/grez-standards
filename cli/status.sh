@@ -1,4 +1,4 @@
-# ai-tools status and version. Sourced by bin/ai-tools.
+# grez status and version. Sourced by bin/grez.
 
 # The open sync pull request in a repo, as "<number> <head branch> <base
 # branch>", or nothing.
@@ -17,7 +17,7 @@ version_on() {
   if [ -n "$marker" ]; then marker_version "$marker"; else echo none; fi
 }
 
-# "pass/checks date" from the last `ai-tools audit`, or "-".
+# "pass/checks date" from the last `grez audit`, or "-".
 last_conform() {
   local file="$STATE_DIR/$(state_key "$1").conform"
   [ -f "$file" ] || { echo "-"; return; }
@@ -49,7 +49,7 @@ cmd_status() {
   local paths
   if [ ${#args[@]} -gt 0 ]; then paths="$(select_projects 0 "${args[@]}")"; else paths="$(registered_paths)"; fi
   if [ -z "$paths" ]; then
-    echo "No projects tracked yet. Find them with: ai-tools discover <code folder> --add"
+    echo "No projects tracked yet. Find them with: grez discover <code folder> --add"
     return 0
   fi
 
@@ -122,13 +122,13 @@ cmd_version() {
   local v changed bumped dirty
   v="$(rules_version)"
   echo "$v"
-  changed="$(git -C "$AI_TOOLS_HOME" log -1 --format=%ct -- skills/standards/rules skills/standards/lint 2>/dev/null || true)"
-  bumped="$(git -C "$AI_TOOLS_HOME" log -1 --format=%ct -- VERSION 2>/dev/null || true)"
+  changed="$(git -C "$GREZ_HOME" log -1 --format=%ct -- skills/standards/rules skills/standards/lint 2>/dev/null || true)"
+  bumped="$(git -C "$GREZ_HOME" log -1 --format=%ct -- VERSION 2>/dev/null || true)"
   if [ -n "$changed" ] && [ -n "$bumped" ] && [ "$changed" -gt "$bumped" ]; then
     warn "the shared rules changed after VERSION was last bumped. Bump it so projects show as behind."
   fi
-  dirty="$(git -C "$AI_TOOLS_HOME" status --porcelain -- skills/standards/rules skills/standards/lint 2>/dev/null || true)"
-  if [ -n "$dirty" ] && [ -z "$(git -C "$AI_TOOLS_HOME" status --porcelain -- VERSION 2>/dev/null || true)" ]; then
+  dirty="$(git -C "$GREZ_HOME" status --porcelain -- skills/standards/rules skills/standards/lint 2>/dev/null || true)"
+  if [ -n "$dirty" ] && [ -z "$(git -C "$GREZ_HOME" status --porcelain -- VERSION 2>/dev/null || true)" ]; then
     warn "the shared rules have uncommitted changes and VERSION does not. Bump it with them."
   fi
 }
