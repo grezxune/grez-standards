@@ -142,6 +142,21 @@ narrow() {
   grep_in "$list" -lF "${args[@]}" > "$out"
 }
 
+# script_refs <run dir> <file dir> <text>: prints each script file the text
+# names that exists, as a path without "..". A name resolves from the folder
+# a command runs in, or from the naming file's folder, the way an import does.
+script_refs() {
+  local run="$1" from="$2" tok f
+  set -f
+  for tok in $(grep -oE '[A-Za-z0-9_.@/-]+\.(sh|mjs|cjs|js|ts|mts)' <<< "$3" || true); do
+    tok="${tok#./}"
+    f=""
+    if [ -f "$run/$tok" ]; then f="$run/$tok"; elif [ -f "$from/$tok" ]; then f="$from/$tok"; fi
+    [ -z "$f" ] || printf '%s/%s\n' "$(cd "$(dirname "$f")" && pwd -P)" "$(basename "$f")"
+  done
+  set +f
+}
+
 # Names a folder for output, with the repo's own root as "the root".
 named() { sed 's|^\.$|the root|'; }
 
@@ -713,8 +728,10 @@ if carries deploy; then
   esac
 
   { grep -E '^\.github/workflows/[^/]+\.ya?ml$' "$tmp/files" || true; } > "$tmp/workflows"
+  # A public repo may keep workflows. These checks read no network, so they
+  # can't tell, and leave it to the reader.
   if [ -s "$tmp/workflows" ]; then
-    emit FAIL deploy.no-workflows "GitHub workflows: $(paths < "$tmp/workflows")"
+    emit WARN deploy.no-workflows "GitHub workflows, allowed only in a public repo: $(paths < "$tmp/workflows")"
   else
     emit PASS deploy.no-workflows "no GitHub workflows"
   fi
@@ -738,39 +755,35 @@ if carries deploy; then
       echo "$d" >> "$tmp/no-script"
       continue
     fi
-    # The script, and the files it runs three levels down, such as a build
-    # script and the checks script that one calls, have to run the checks
-    # and convex deploy. Paths resolve from the app's folder, where the
-    # build runs.
+    # The script and every script file it reaches, up to 20, have to run the
+    # checks and convex deploy.
     text="$script"
-    frontier="$script"
-    seen=" "
-    for _ in 1 2 3; do
-      found="$(grep -oE '[A-Za-z0-9_.@/-]+\.(sh|mjs|cjs|js|ts|mts)' <<< "$frontier" || true)"
-      frontier=""
-      set -f
-      for tok in $found; do
-        tok="${tok#./}"
-        case "$seen" in *" $tok "*) continue ;; esac
-        seen="$seen$tok "
-        [ -f "$p$tok" ] || continue
-        body="$(cat "$p$tok")"
-        text="$text
+    : > "$tmp/seen"
+    script_refs "${p:-./}" "${p:-./}" "$script" > "$tmp/queue"
+    while [ -s "$tmp/queue" ] && [ "$(count < "$tmp/seen")" -lt 20 ]; do
+      f="$(head -n 1 "$tmp/queue")"
+      tail -n +2 "$tmp/queue" > "$tmp/queue-rest"
+      mv "$tmp/queue-rest" "$tmp/queue"
+      ! grep -qxF -- "$f" "$tmp/seen" || continue
+      echo "$f" >> "$tmp/seen"
+      body="$(cat "$f")"
+      text="$text
 $body"
-        frontier="$frontier
-$body"
-      done
-      set +f
+      script_refs "${p:-./}" "$(dirname "$f")" "$body" >> "$tmp/queue"
     done
     if grep -qE "convex[[:space:]]+deploy|[\"']convex[\"'],[[:space:]]*[\"']deploy[\"']" <<< "$text"; then
       deploys=$((deploys + 1))
     fi
     missing=""
-    grep -qE 'env[[:space:]]+-i' <<< "$text" || missing="env -i"
+    # A shell script clears the environment with env -i. A Node script
+    # passes a list such as ["PATH", "HOME", "TMPDIR"] to its child.
+    grep -qE 'env[[:space:]]+-i' <<< "$text" ||
+      { grep -qF '"PATH"' <<< "$text" && grep -qF '"HOME"' <<< "$text" && grep -qF '"TMPDIR"' <<< "$text"; } ||
+      missing="clean environment"
     grep -qE 'lint' <<< "$text" || missing="${missing:+$missing, }lint"
     grep -qE 'type-?check|tsc' <<< "$text" || missing="${missing:+$missing, }typecheck"
     # NODE_ENV=test is part of the clean environment, not a test run.
-    sed 's/NODE_ENV=test//g' <<< "$text" | grep -qE 'test' || missing="${missing:+$missing, }tests"
+    grep -qE 'test' <<< "${text//NODE_ENV=test/}" || missing="${missing:+$missing, }tests"
     [ -z "$missing" ] || echo "$(echo "$d" | named) ($missing)" >> "$tmp/no-checks"
   done < "$tmp/deploy-dirs"
   problems=""
@@ -790,10 +803,45 @@ $body"
   elif [ "$(count < "$tmp/no-script")" -eq "$(count < "$tmp/deploy-dirs")" ]; then
     emit SKIP deploy.build-checks "no build:vercel script"
   else
-    emit PASS deploy.build-checks "build:vercel runs lint, typecheck, and tests under env -i"
+    emit PASS deploy.build-checks "build:vercel runs lint, typecheck, and tests in a clean environment"
   fi
 
   { grep -E '(^|/)vercel\.json$' "$tmp/files" || true; } > "$tmp/vercel-files"
+
+  # An Ignored Build Step in vercel.json, and the script it runs, compares
+  # with VERCEL_GIT_PREVIOUS_SHA. HEAD^ reads only a push's last commit.
+  : > "$tmp/ignore-prev"
+  : > "$tmp/ignore-head"
+  : > "$tmp/ignore-other"
+  while IFS= read -r v; do
+    cmd="$(json "$v" 'd.ignoreCommand')"
+    [ -n "$cmd" ] || continue
+    vdir="$(dirname "$v")"
+    text="$cmd"
+    set -f
+    for tok in $(grep -oE '[A-Za-z0-9_.@/-]+\.(sh|mjs|cjs|js|ts|mts)' <<< "$cmd" || true); do
+      tok="${tok#./}"
+      [ ! -f "$vdir/$tok" ] || text="$text
+$(cat "$vdir/$tok")"
+    done
+    set +f
+    if grep -q 'VERCEL_GIT_PREVIOUS_SHA' <<< "$text"; then
+      echo "$v" >> "$tmp/ignore-prev"
+    elif grep -qE 'HEAD(\^|~1)' <<< "$text"; then
+      echo "$v" >> "$tmp/ignore-head"
+    else
+      echo "$v" >> "$tmp/ignore-other"
+    fi
+  done < "$tmp/vercel-files"
+  if [ -s "$tmp/ignore-head" ]; then
+    emit FAIL deploy.ignore-step "Ignored Build Step compares with HEAD^, not VERCEL_GIT_PREVIOUS_SHA, in $(paths < "$tmp/ignore-head")"
+  elif [ -s "$tmp/ignore-other" ]; then
+    emit WARN deploy.ignore-step "Ignored Build Step doesn't read VERCEL_GIT_PREVIOUS_SHA in $(paths < "$tmp/ignore-other")"
+  elif [ -s "$tmp/ignore-prev" ]; then
+    emit PASS deploy.ignore-step "Ignored Build Step compares with VERCEL_GIT_PREVIOUS_SHA in $(paths < "$tmp/ignore-prev")"
+  else
+    emit SKIP deploy.ignore-step "no ignoreCommand in vercel.json, and a dashboard setting isn't checked"
+  fi
   crons=0
   while IFS= read -r v; do
     n="$(json "$v" '(d.crons || []).length')"

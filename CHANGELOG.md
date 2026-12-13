@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.2.0 (2026-12-13)
+
+- The `deploy` part limits the no-workflows rule to private repos. An account's Actions minutes are one monthly pool, and GitHub stops every job when it runs out. A public repo may also run its checks in GitHub Actions, where standard runners are free, and its Vercel build still runs them. `deploy.no-workflows` now warns instead of failing, because `conform.sh` can't tell a public repo from a private one.
+- The `deploy` part says a skipped build skips its checks. A project that skips builds still builds when a file its checks read changes. An Ignored Build Step compares `HEAD` with `VERCEL_GIT_PREVIOUS_SHA` and builds when that commit is missing, since `HEAD^` reads only the last commit of a push. `deploy.ignore-step` fails an `ignoreCommand` in `vercel.json` that compares with `HEAD^`.
+- The build runs unit and integration tests. End-to-end browser tests run locally or against the preview deployment.
+- The clean environment for checks can come from `env -i` in a shell script or a list of passed variables in a Node script. `deploy.build-checks` accepts both, follows `import` paths from the file that names them, and reads up to 20 script files. A `pipefail` bug made it miss tests in long scripts.
+- The audit's infrastructure rubric checks the Ignored Build Step.
+
 ## 2.1.0 (2026-12-13)
 
 - The `deploy` part moves checks from each developer's machine into the Vercel build. `build:vercel` starts with lint, typecheck, and tests, and a failed check fails the build before anything deploys. The checks run under `env -i` with only `PATH`, `HOME`, `TMPDIR`, `CI=1`, and `NODE_ENV=test`, so tests never see the build's secrets. In a monorepo, each app's build checks that app and the shared packages. The `check` script stays as the same checks run locally.
