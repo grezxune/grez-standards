@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The README opens with a banner in the Grez Studios look: the current GS mark on its wash, the wordmark, and the title STANDARDS.
+
 ## 2.0.0 (2026-12-12)
 
 The standards moved out of ai-tools into this repo, grez-standards, with their history. ai-tools keeps the rules for how agents behave. This repo holds how Grez Studios builds apps: the default stack, the shared rules every project carries, and the skills and command that keep them current. Entries before 2.0.0 come from ai-tools and include changes to files that stayed there.
