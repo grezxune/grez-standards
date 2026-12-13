@@ -1,7 +1,10 @@
 # Changelog
 
-## Unreleased
+## 2.1.0 (2026-12-13)
 
+- The `deploy` part moves checks from each developer's machine into the Vercel build. `build:vercel` starts with lint, typecheck, and tests, and a failed check fails the build before anything deploys. The checks run under `env -i` with only `PATH`, `HOME`, `TMPDIR`, `CI=1`, and `NODE_ENV=test`, so tests never see the build's secrets. In a monorepo, each app's build checks that app and the shared packages. The `check` script stays as the same checks run locally.
+- The `deploy` part says a repo has no GitHub Actions workflows. Each job a workflow would run goes to the Vercel build, Convex or Vercel Cron, or a Convex scheduled function. A deploy to a second host runs in `build:vercel`, with its secrets in the Vercel project's environment.
+- `conform.sh` checks both: `deploy.no-workflows` fails on any workflow file in `.github/workflows/`, and `deploy.build-checks` fails when `build:vercel`, or a script it runs up to three levels down, has no `env -i` run of lint, typecheck, and tests. The audit's infrastructure rubric reads them, and `setup-hosting` sets up the build that way.
 - The README opens with a banner in the Grez Studios look: the current GS mark on its wash, the wordmark, and the title STANDARDS.
 
 ## 2.0.0 (2026-12-12)
