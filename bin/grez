@@ -35,6 +35,14 @@
 #   grez version
 #       The rules version, with a warning when the rules changed after the
 #       last bump.
+#   grez here [--hook] [<folder>]
+#       Checks the repo that holds the folder, default the current one,
+#       before an agent's first change in it. It updates this machine's
+#       grez-standards first, and says when the repo's branch is behind its
+#       upstream or its rules block is behind the current rules. --hook
+#       prints nothing when there is nothing to do, for a session hook.
+#   grez changes <version>
+#       The changelog entries of every rules version after <version>.
 #
 # A <project> is a tracked project's folder name, parent/name when two share
 # a name, or any folder. The registry lives in ~/.config/grez, or
@@ -54,8 +62,9 @@ cli="$(cd "$(dirname "$self")/../cli" && pwd -P)"
 . "$cli/status.sh"
 . "$cli/sync.sh"
 . "$cli/audit.sh"
+. "$cli/here.sh"
 
-usage() { sed -n '2,44s/^# \{0,1\}//p' "$self"; }
+usage() { sed -n '2,53s/^# \{0,1\}//p' "$self"; }
 
 command="${1:-help}"
 [ $# -gt 0 ] && shift
@@ -67,6 +76,8 @@ case "$command" in
   sync) cmd_sync "$@" ;;
   audit) cmd_audit "$@" ;;
   version|--version|-v) cmd_version "$@" ;;
+  here) cmd_here "$@" ;;
+  changes) cmd_changes "$@" ;;
   help|--help|-h) usage ;;
   *) echo "grez: unknown command: $command" >&2; usage >&2; exit 2 ;;
 esac

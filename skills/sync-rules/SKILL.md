@@ -1,6 +1,6 @@
 ---
 name: sync-rules
-description: Copies the shared rules into a project's AGENTS.md and keeps them current. Use to add the rules to an existing repo, to update a repo after the rules change, or to find repos whose rules are behind.
+description: Copies the shared rules into a project's AGENTS.md and keeps them current. Use to add the rules to an existing repo, to update a repo that `grez here` says is behind, or to find repos whose rules are behind.
 ---
 
 # Sync rules
@@ -38,15 +38,25 @@ The marker also carries the version of the rules, the repo's `VERSION` file, so 
 `bin/grez`, linked into `~/.local/bin` by `scripts/install.sh`, tracks every project that carries the block in a registry outside this repo, in `~/.config/grez`. Run `grez help` for its options.
 
 - `grez status --prs` lists each tracked project's version on its default branch, its open sync pull request, and its last check. Start here.
+- `grez status --behind` lists the projects still waiting for a visit.
+- `grez here` checks the repo you are in before your first change: it updates this machine's grez-standards, then says when the branch is behind its upstream or the block is behind the current rules. A session hook can run `grez here --hook` in the folder a session starts in.
+- `grez changes <version>` prints the changelog entries of every version after the one a repo has.
 - `grez discover <code folder> --add` tracks every repo that has the block, on its default branch or a sync branch.
 - `grez sync <project>... --pr` updates a repo that has the block without touching its checkout. It works in a temporary worktree, commits to the open sync pull request's branch or a new `feature/shared-rules`, pushes, and opens the pull request when none is open. `--add-part <part>` adds a part.
 - `grez audit --all` runs `../audit/conform.sh`, the static check of each rule a project carries, and saves the results for `status`.
 
-## Update a repo that has the block
+## Update a repo on a visit
 
-1. Run `grez sync <repo> --pr`, or `sync.sh <repo>` to edit the working tree in place.
-2. Delete every rule from `retired.md` that appears in the repo's agent files, inside or outside the block.
-3. Show me the diff.
+A new rules version reaches a project the next time an agent works in it. A version bump opens no pull requests and starts no builds. When `grez here` says a repo is behind, update it before your first change, in the branch you work on:
+
+1. When `grez here` says the branch is behind its upstream, pull it. A new branch starts from the base branch as it is on origin.
+2. Run `grez sync .` from the repo's root. It rewrites the block, and the lint file with the `ui` part, in the working tree.
+3. Delete every rule from `retired.md` that appears in the repo's agent files, inside or outside the block.
+4. Run `grez changes <the version the block had>`. Bring the repo in line with each change it lists. When one needs more than a small edit, such as new checks in `build:vercel`, tell me what it needs and ask before you start it.
+5. Run `grez audit . --local`. List each failure for me, with the change that explains it when there is one.
+6. Add the update to the repo's changelog, and commit it with the work, or as its first commit. Tell me what it changed.
+
+`grez sync <repo> --pr` updates a repo through its own pull request instead. Use it only when I ask to roll a version out now.
 
 ## Add the block to a repo
 
@@ -77,7 +87,7 @@ With the `ui` part, `sync.sh` also copies `../standards/lint/ui-library.mjs` to 
 
 ## Change the shared rules
 
-Edit `../standards/rules/`, bump `VERSION` in the same commit, then run `grez sync --all --pr`. A new part or rule is a minor bump, a wording fix is a patch, and a change to the block's format is a major bump. `grez version` warns when the rules changed after the last bump. When a rule leaves a part, add it to `retired.md` in the same commit, so the next sync of every repo deletes its old copies too.
+Edit `../standards/rules/` and bump `VERSION` in the same commit. Projects pick the new version up on their next visit. A new part or rule is a minor bump, a wording fix is a patch, and a change to the block's format is a major bump. `grez version` warns when the rules changed after the last bump. When a rule leaves a part, add it to `retired.md` in the same commit, so the next sync of every repo deletes its old copies too.
 
 ## Done when
 
