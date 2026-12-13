@@ -49,7 +49,7 @@ main_checkout() {
 }
 
 cmd_here() {
-  local hook=0 dir="" root main agents marker have current updated branch upstream behind cmp name
+  local hook=0 dir="" root main agents marker have current updated branch="" upstream="" behind cmp name n
   local notes=()
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -69,39 +69,39 @@ cmd_here() {
   agents="$root/AGENTS.md"
   marker=""
   [ -f "$agents" ] && marker="$(marker_line < "$agents")"
-  if [ -z "$marker" ]; then
-    # A tracked repo can be on a branch cut before its first sync.
-    if is_registered "$main"; then
-      echo "grez here ($name):"
-      echo "- This branch's AGENTS.md has no shared rules block, though the repo carries the rules. Merge its base branch, or add the block as the sync-rules skill says, before your first change."
-    elif [ $hook -eq 0 ]; then
-      echo "$name has no shared rules block. The sync-rules skill adds one."
-    fi
+  if [ -z "$marker" ] && ! is_registered "$main"; then
+    [ $hook -eq 1 ] && return 0
+    echo "$name has no shared rules block. The sync-rules skill adds one."
     return 0
   fi
 
   updated="$(update_self || true)"
   current="$(rules_version)"
-  have="$(marker_version "$marker")"
 
+  # A branch behind its upstream comes first: after the pull, the block may
+  # already be current.
+  behind=0
   if has_origin "$root"; then
     quick_fetch "$root" 600 || true
     branch="$(git -C "$root" branch --show-current)"
     if upstream="$(git -C "$root" rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null)"; then
       behind="$(git -C "$root" rev-list --count 'HEAD..@{u}' 2>/dev/null || echo 0)"
-      case "$behind" in
-        0) ;;
-        1) notes+=("The branch $branch is 1 commit behind $upstream. Pull it before your first change.") ;;
-        *) notes+=("The branch $branch is $behind commits behind $upstream. Pull it before your first change.") ;;
-      esac
     fi
   fi
-
-  if [ "$have" = unversioned ]; then cmp=-1; else cmp="$(compare_versions "$have" "$current")"; fi
-  case "$cmp" in
-    -1) notes+=("The shared rules here are v$have, and the current rules are v$current. Before your first change, update this repo in the branch you work on, as the sync-rules skill's \"Update a repo on a visit\" says. \`grez changes $have\` lists what changed.") ;;
-    1) notes+=("This repo has shared rules v$have, newer than this machine's v$current. Pull $GREZ_HOME before you sync anything.") ;;
-  esac
+  if [ "$behind" -gt 0 ]; then
+    if [ "$behind" -eq 1 ]; then n="1 commit"; else n="$behind commits"; fi
+    notes+=("The branch $branch is $n behind $upstream. Pull it before your first change, then run \`grez here\` again.")
+  elif [ -z "$marker" ]; then
+    # A tracked repo can be on a branch cut before its first sync.
+    notes+=("This branch's AGENTS.md has no shared rules block, though the repo carries the rules. Merge its base branch, or add the block as the sync-rules skill says, before your first change.")
+  else
+    have="$(marker_version "$marker")"
+    if [ "$have" = unversioned ]; then cmp=-1; else cmp="$(compare_versions "$have" "$current")"; fi
+    case "$cmp" in
+      -1) notes+=("The shared rules here are v$have, and the current rules are v$current. Before your first change, update this repo in the branch you work on, as the sync-rules skill's \"Update a repo on a visit\" says. \`grez changes $have\` lists what changed.") ;;
+      1) notes+=("This repo has shared rules v$have, newer than this machine's v$current. Pull $GREZ_HOME before you sync anything.") ;;
+    esac
+  fi
 
   if [ ${#notes[@]} -eq 0 ]; then
     [ $hook -eq 1 ] && return 0
@@ -110,7 +110,6 @@ cmd_here() {
   fi
   echo "grez here ($name):"
   [ -z "$updated" ] || echo "- grez-standards just updated to v$updated."
-  local n
   for n in "${notes[@]}"; do echo "- $n"; done
 }
 
