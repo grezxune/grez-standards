@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased
+## 2.3.0 (2026-12-15)
+
+Four lessons from reviewing pull requests that contributors built by directing an agent in plain words. Each one showed up in more than one pull request, or once with a high cost. No project needs code changes for this version.
+
+- The `code` part asks for the code that already does part of the job before any new code. A request that redoes that work, or reverses a decision a PRD or test records, gets named and a smaller path proposed first. A contributor who is not an engineer counts on the builder for that judgment.
+- The `code` part asks tests to cover the edges of a change: both ends of a date range, a blank or missing value, and records an older version saved.
+- The `writing` part treats docs, help pages, consent text, UI copy, PRDs, code comments, and pull request descriptions as promises. A change updates every promise it makes false, in the same pull request.
+- The `security` part keeps security tests and a PRD's "never" lines as the owner's decisions. Changing one takes its own pull request. A change that deletes or overwrites someone's work keeps a way back, and a one-time clear of production data starts with a backup.
+
+The `grez` command and the visit steps changed after 2.2.0 too:
 
 - A new rules version reaches a project on its next visit, not through a pull request in every project. Merging a version bump starts no builds.
 - `grez here` checks the repo that holds the current folder before an agent's first change. It fast-forwards this machine's grez-standards when it sits clean on `main`, at most one fetch an hour, then says when the repo's branch is behind its upstream or its block is behind the current rules. `--hook` prints nothing when there is nothing to do, for a session hook.
