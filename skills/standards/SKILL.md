@@ -26,7 +26,7 @@ In a repo with no `AGENTS.md`, read every part that applies before writing code:
 - `rules/quality.md`, `rules/code.md`, `rules/security.md`, `rules/git.md`, and `rules/writing.md`: every repo. `../audit/SKILL.md` scores an app against the quality bar.
 - `rules/next.md`: a Next.js app.
 - `rules/deploy.md`: an app deployed on Vercel. It says where checks, deploy steps, scheduled work, and backups run.
-- `rules/authorization.md`: an app where people sign in and hold more than one role, in the app or inside a shared record. `../convex/authorization.md` is its reference build in Convex.
+- `rules/authorization.md`: an app where people sign in and hold different access, through roles or custom policies, in the app or inside a shared record. `../convex/authorization.md` is its reference build in Convex.
 - `rules/ui.md`: any UI. Copy `lint/ui-library.mjs` to the repo's `eslint/` folder and spread `uiLibrary()` in each app's eslint config.
 - `rules/motion.md`: an app that animates as the page scrolls or reveals content as it scrolls into view. `motion/` is its reference build: copy `motion-tokens.ts`, `screen-lock.tsx`, `scroll-fx.ts`, and both tests to the component library, add `scroll-fx.css` to the theme CSS, render `ScreenLock` first in the root layout's body, and pass `motion: true` to `uiLibrary()`. Run `motion/phone-check.mjs` against a production build after a change to motion.
 - `rules/install.md`: an app that offers to install itself on the home screen. `../install-banner/SKILL.md` is its reference build.

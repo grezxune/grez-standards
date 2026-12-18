@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.7.0 (2026-12-18)
+
+Access now comes from policies. A role is a built-in policy, a named set of permissions, and an app can add custom policies and one person's changes when owners need them. An app that gives each member one role still conforms and keeps its data as it is.
+
+- The `authorization` part defines a policy as a named set of permissions. The catalog defines the built-in policies, which are the roles, and marks each permission grantable or owner-only. Role names still appear only in the catalog.
+- A grant gives one person one policy in one scope. A person can hold several grants. A grant can be limited to chosen records and can end at a set time. Access is the union of a person's active grants, and there are no deny rules. A role on the membership row counts as that member's one grant.
+- An owner can build custom policies, stored as data, from grantable permissions. Owner-only permissions stay in the built-in Owner policy.
+- A custom policy can build on a base: a built-in policy other than Owner, or another custom policy. It then stores only additions and removals, so later additions to the base reach everyone on it, unless the policy removed them. A custom policy with no base is a plain list. A base is set when a policy is made and never changes, so bases can't loop, and a chain is at most two based custom policies deep, plus a personal policy on top. The editor shows how many people a change reaches, through every policy built on it.
+- Turning one permission on or off for one person moves them to a personal policy. It stores only what was added and removed against the policy they held, so later additions to that base still reach them. The screen shows the base's name with "customized", and reset clears the differences in one step. With no differences left, the person holds the base again. An owner can save a personal policy as a custom one. It keeps the same base and differences, and the person moves onto it. People on the Owner policy can't be customized.
+- One access-change function replaces the role-change function. It handles grants, custom policies, personal edits, invites, and suspending a member. It refuses a change to your own grants, giving or taking a permission you don't hold, wider reach than yours, an owner-only permission in a custom or personal policy, and a scope left with no owner. It compares permissions instead of role ranks. An app with one built-in policy per member, where each holds every permission of the one below it, may keep its rank compare.
+- In a scope with two or more owners, adding or removing an owner waits for a second owner to confirm. Inviting an owner counts as adding one, and suspending one counts as removing one. An Owner grant has no record limits and no end.
+- The test matrix covers each built-in policy, and once the app has them, a custom policy, a personal policy, a record-limited grant, and an ended grant. Base tests show that a base addition reaches people on a personal policy and on a saved custom policy, and that a removal stored on either survives. A property test shows that no sequence of access changes gives anyone a permission their granter lacked.
+- `skills/convex/authorization.md` starts with the one-role-per-member setup, then adds the `policies`, `grants`, and `grantRecords` tables, custom and personal policies resolved against their base within a depth limit, record limits and end times in `authorize`, and the second-owner confirmation. `authorize` now checks the record's workspace itself, and refusals from the access-change function are logged like any other.
+- The audit's security rubric, the convex skill, and the new-project interview follow the new model.
+
+An app with the part keeps its schema. On its next visit it adds what it lacks:
+
+- the grantable or owner-only mark on each permission in its catalog
+- invites and suspending a member through the access-change function, and the refusal to take away a permission the actor doesn't hold
+- the second-owner confirmation for adding, inviting, suspending, or removing an owner
+- the property test
+
 ## 2.6.0 (2026-12-18)
 
 A new `motion` part for apps that animate as the page scrolls. On a client site, effects that looked smooth on a desktop trailed the thumb on an Android phone, the hero photo zoomed when the address bar hid, a stacked list of photo panels left a whole screen blank while it waited to reveal, and on a phone set to reduce motion every photo stayed hidden. Only an app with scroll motion needs the part. Add it with `grez sync . --add-part motion`, then copy the reference build.

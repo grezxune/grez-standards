@@ -16,7 +16,7 @@ A **monorepo** (bun workspaces) fits two or more audiences or domains. Each surf
 | `apps/accounts` | One sign-in page and session for every app, across subdomains. | Two or more apps sign people in. |
 | `apps/studio` | Sanity Studio. | The public site's content comes from Sanity. |
 | `packages/ui` | The component library every app draws. | Always, in a monorepo. |
-| `packages/backend` or `packages/core` | Convex functions and schema, or with Postgres the schema, migrations, auth, and roles. | Always. |
+| `packages/backend` or `packages/core` | Convex functions and schema, or with Postgres the schema, migrations, auth, and the permission catalog. | Always. |
 | `packages/content`, `packages/mail` | The Sanity client and queries, and email templates. | Two apps share them. |
 
 ## Data
