@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.5.0 (2026-12-17)
+
+Every pull request now bumps the app's version, so each build an app ships says which one it is. Before this, the `git` part asked for a changelog entry only for meaningful changes, and apps kept one version across many changes.
+
+- The `git` part asks every pull request to bump the version by semantic versioning: major for a change that breaks saved data, an API, or a promise users rely on, minor for a new feature or a change in what the app does, and patch for everything else. Before 1.0.0, a breaking change bumps the minor version.
+- The repo has one version, in the root `package.json`, or in a monorepo, in the main app's `package.json`.
+- `CHANGELOG.md` gets a heading for each version, such as `## 1.4.0 (2026-12-17)`, and its top heading names the current version. A repo with a `## Unreleased` section moves those entries under the version its next pull request bumps to.
+- `conform.sh` checks that the top heading of `CHANGELOG.md` names the version in `package.json`, as `git.version`.
+- A new project starts at `0.1.0` with a changelog heading for its setup. A visit's rules update is logged under the version that pull request bumps to.
+- "Update `CHANGELOG.md` for meaningful changes" is retired.
+
 ## 2.4.0 (2026-12-17)
 
 A new `rebuild` part for sites that replace a client's old site. A rebuild's link preview showed the old site, because its share image pointed at the client's domain, which still served the old site. Only a repo that rebuilds a client's site needs the part. Add it with `grez sync . --add-part rebuild`, then copy the reference build.

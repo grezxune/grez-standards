@@ -55,7 +55,7 @@ A new rules version reaches a project the next time an agent works in it. A vers
 3. Delete every rule from `retired.md` that appears in the repo's agent files, inside or outside the block.
 4. Run `grez changes <the version the block had>`. Bring the repo in line with each change it lists. When one needs more than a small edit, such as new checks in `build:vercel`, tell me what it needs and ask before you start it.
 5. Run `grez audit . --local`. List each failure for me, with the change that explains it when there is one.
-6. Add the update to the repo's changelog, and commit it with the work, or as its first commit. Tell me what it changed.
+6. Add the update to the repo's changelog, under the version the pull request bumps to, and commit it with the work, or as its first commit. Tell me what it changed.
 
 `grez sync <repo> --pr` updates a repo through its own pull request instead. Use it only when I ask to roll a version out now.
 

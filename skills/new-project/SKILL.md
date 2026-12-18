@@ -45,7 +45,7 @@ Done when I approve the stack or change a layer.
 - `DESIGN.md` and `design/`, when the project has UI. Follow `../design-plan/SKILL.md`.
 - The component library, when the project has UI: the library folder, the `/dev/ui` gallery with its coverage test, and the lint rule. The sync copies the lint rule to `eslint/ui-library.mjs`, and each app's eslint config spreads `uiLibrary()` from it. `../standards/rules/ui.md` describes all three.
 - `docs/convex.md`: the body of `../convex/SKILL.md`, when the project uses Convex.
-- `CHANGELOG.md` with an empty `## Unreleased` section.
+- `version` set to `0.1.0` in `package.json`, and `CHANGELOG.md` with a `## 0.1.0 (<today>)` heading for the setup.
 
 The copies in `prds/` and `docs/` drop the frontmatter, address any contributor rather than me, and lose anything that doesn't fit the project: helpers, roles, and examples it doesn't have.
 
