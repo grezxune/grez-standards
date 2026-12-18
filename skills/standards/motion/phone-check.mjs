@@ -19,6 +19,13 @@
 //               as a share of the window. That is a reveal still waiting.
 //   toolbar     elements in the page's flow whose layout height changes, and the
 //               change in page height, when the window grows by an address bar.
+//   stuck       elements in the window that a reveal still hides once the page
+//               has settled, at each stop and after a reload halfway down. A
+//               reveal that never runs is blank before and after it settles, so
+//               the blank measure alone passes it.
+// Every page runs twice, the second time with reduced motion on. Many phones
+// report it. A component that picks its first frame from that setting draws one
+// frame on the server and another on the phone, and React keeps the server's.
 // A page fails when any measure is over its limit in LIMITS. The exit status
 // is 1 when a page fails. The worst blank frame of each page is saved to the
 // folder the last line names.
@@ -37,6 +44,7 @@ const LIMITS = {
   blankEarly: 0.25, // of the window, 150 ms after a swipe
   blankLate: 0.15, // of the window, 800 ms after a swipe
   toolbar: 0, // elements resized, and px of page height
+  stuck: 0, // elements a reveal still hides once the page has settled
 };
 const PHONE = { width: 412, height: 860 };
 const TOOLBAR = 56; // px the window grows when the address bar hides
@@ -133,10 +141,47 @@ function waiting(moving, settled) {
   return best / PHONE.height;
 }
 
+/**
+ * Elements in the window that a reveal still hides: an inline opacity of 0, an
+ * inline clip-path that covers the whole box, or an inline scale of 0. Reveals
+ * write these inline, so hover states set in CSS are left out.
+ */
+const STUCK = (header) => {
+  const hidden = (style) => {
+    if (style.opacity !== "" && Number(style.opacity) < 0.05) return "opacity";
+    const inset = /^inset\(([^)]*)\)/.exec(style.clipPath);
+    if (inset) {
+      const sides = inset[1].split(" round ")[0].trim().split(/\s+/).map(parseFloat);
+      const [top, right = top, bottom = top, left = right] = sides;
+      if (top + bottom >= 99.5 || left + right >= 99.5) return "clip-path";
+    }
+    if (/scale[XY]?\(\s*0(\.0+)?\s*[,)]/.test(style.transform)) return "scale";
+    return null;
+  };
+  const found = [];
+  for (const el of document.body.querySelectorAll("[style]")) {
+    const why = hidden(el.style);
+    if (!why) continue;
+    const box = el.getBoundingClientRect();
+    if (box.width * box.height < 1000 || box.bottom <= header || box.top >= innerHeight * 0.85) continue;
+    if (found.some((f) => f.el.contains(el))) continue;
+    found.push({ el, why });
+  }
+  return found.map(({ el, why }) => {
+    const cls = typeof el.className === "string" ? el.className.trim().split(/\s+/)[0] : "";
+    return `${el.tagName.toLowerCase()}${cls ? "." + cls : ""} (${why})`;
+  });
+};
+
 const results = [];
-for (const path of paths) {
+const runs = paths.flatMap((path) => [
+  { path, reduced: false },
+  { path, reduced: true },
+]);
+for (const { path, reduced } of runs) {
   const context = await browser.newContext({
     viewport: PHONE,
+    reducedMotion: reduced ? "reduce" : "no-preference",
     deviceScaleFactor: 2,
     isMobile: true,
     hasTouch: true,
@@ -215,10 +260,14 @@ for (const path of paths) {
   // Every reveal has run by now, so each stop again shows its settled state.
   let blankEarly = 0;
   let blankLate = 0;
-  const slug = path === "/" ? "home" : path.replace(/^\//, "").replaceAll("/", "_");
+  const stuck = new Set();
+  const slug =
+    (path === "/" ? "home" : path.replace(/^\//, "").replaceAll("/", "_")) +
+    (reduced ? "-reduced" : "");
   for (const stop of stops) {
     await page.evaluate((y) => window.scrollTo({ top: y, behavior: "instant" }), stop.y);
     await page.waitForTimeout(1800);
+    for (const el of await page.evaluate(STUCK, HEADER)) stuck.add(el);
     const settled = await blankRows(await page.screenshot({ scale: "css" }));
     const early = waiting(await blankRows(stop.early), settled);
     const late = waiting(await blankRows(stop.late), settled);
@@ -228,16 +277,27 @@ for (const path of paths) {
     blankEarly = Math.max(blankEarly, early);
     blankLate = Math.max(blankLate, late);
   }
+
+  // A reload halfway down, where the browser puts the page back in place.
+  const middle = stops[Math.floor(stops.length / 2)];
+  if (middle) {
+    await page.evaluate((y) => window.scrollTo({ top: y, behavior: "instant" }), middle.y);
+    await page.waitForTimeout(500);
+    await page.reload({ waitUntil: "load" });
+    await page.waitForTimeout(3000);
+    for (const el of await page.evaluate(STUCK, HEADER)) stuck.add(`${el} after reload`);
+  }
   await context.close();
 
   const row = {
-    path,
+    path: reduced ? `${path} (reduced motion)` : path,
     writes: metrics.writes,
     long: metrics.long,
     shift: Number(metrics.shift.toFixed(3)),
     "blank 150ms": `${Math.round(blankEarly * 100)}%`,
     "blank 800ms": `${Math.round(blankLate * 100)}%`,
     toolbar: `${resized} el, ${grew} px`,
+    stuck: stuck.size,
   };
   const failed = [
     row.writes > LIMITS.writes && "writes",
@@ -246,8 +306,10 @@ for (const path of paths) {
     blankEarly > LIMITS.blankEarly && "blank 150ms",
     blankLate > LIMITS.blankLate && "blank 800ms",
     (resized > LIMITS.toolbar || grew > LIMITS.toolbar) && "toolbar",
+    stuck.size > LIMITS.stuck && "stuck",
   ].filter(Boolean);
   results.push({ ...row, result: failed.length ? `FAIL ${failed.join(", ")}` : "PASS" });
+  if (stuck.size) console.log(`${row.path} stuck: ${[...stuck].join(", ")}`);
 }
 await browser.close();
 

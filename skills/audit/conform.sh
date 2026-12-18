@@ -580,15 +580,20 @@ if carries motion; then
   { grep -E '(^|/)reveals\.(test|spec)\.[cm]?[jt]sx?$' "$tmp/files" || true; } > "$tmp/reveals-test"
   narrow "$tmp/motion-code" "$tmp/scenes" scroll-scene
   { grep -E '(^|/)scroll-fx\.(test|spec)\.[cm]?[jt]sx?$' "$tmp/files" || true; } > "$tmp/scenes-test"
+  narrow "$tmp/motion-code" "$tmp/reduced" 'useReducedMotion('
+  { grep -E '(^|/)reduced-motion\.(test|spec)\.[cm]?[jt]sx?$' "$tmp/files" || true; } > "$tmp/reduced-test"
   problems=""
   [ -s "$tmp/reveals-test" ] || problems="no reveals.test.ts"
   if [ -s "$tmp/scenes" ] && [ ! -s "$tmp/scenes-test" ]; then
     problems="${problems:+$problems; }scroll scenes in $(paths < "$tmp/scenes") and no scroll-fx.test.ts"
   fi
+  if [ -s "$tmp/reduced" ] && [ ! -s "$tmp/reduced-test" ]; then
+    problems="${problems:+$problems; }useReducedMotion in $(paths < "$tmp/reduced") and no reduced-motion.test.ts"
+  fi
   if [ -n "$problems" ]; then
     emit FAIL motion.tests "$problems"
   else
-    emit PASS motion.tests "$(cat "$tmp/reveals-test" "$tmp/scenes-test" | paths)"
+    emit PASS motion.tests "$(cat "$tmp/reveals-test" "$tmp/scenes-test" "$tmp/reduced-test" | paths)"
   fi
 fi
 
