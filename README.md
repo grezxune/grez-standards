@@ -50,7 +50,7 @@ skills/sync-rules/sync.sh --check ~/code/your-app    # lists what is missing or 
 | `motion` | An app that animates as the page scrolls. Turns on the lint file's motion limits. |
 | `install` | An app that offers to install itself on the home screen |
 | `rebuild` | A site that replaces a client's old site |
-| `authorization` | An app where people hold more than one role |
+| `authorization` | An app where people hold different access |
 | `deploy` | A repo that deploys to Vercel |
 | `prds` | A repo with `prds/` |
 | `convex` | A repo that uses Convex and has `docs/convex.md` |
@@ -91,7 +91,7 @@ To roll a version out now instead, `grez sync --all --pr` opens a pull request, 
 
 ### Authorization
 
-Apps where people hold roles carry the `authorization` part. Code checks a named permission from one catalog, never a role. Every public function goes through gateway builders that declare the action it needs, and a matrix test calls every function as each role. [`skills/convex/authorization.md`](skills/convex/authorization.md) is the reference build in Convex.
+Apps where people hold different access carry the `authorization` part. Code checks a named permission from one catalog, never a role. A role is a built-in policy, a named set of permissions. An app can add custom policies that owners build, and personal policies that hold one person's changes to their base policy. Both can build on a base and stay linked to it, so later additions to the base reach everyone on them. Access is the union of a person's grants, and one guarded function changes it. Every public function goes through gateway builders that declare the action it needs, and a matrix test calls every function as each built-in policy. [`skills/convex/authorization.md`](skills/convex/authorization.md) is the reference build in Convex.
 
 ### Motion
 

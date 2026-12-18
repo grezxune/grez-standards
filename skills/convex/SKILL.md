@@ -60,7 +60,7 @@ Deny by default: missing auth, missing ownership, or identity mismatch fails imm
 
 ## Enforcement Pattern
 
-- Build every public function with the gateway builders in `convex/lib/functions.ts`, each declaring the action it needs, and check each record with `ctx.authorize`. Only that file imports from `_generated/server`. `authorization.md` in this folder is the reference build: the permission catalog, the viewer, the builders, role changes, tokens, and the matrix test. Read it before adding roles, permissions, builders, or a public function to an app with sign-in.
+- Build every public function with the gateway builders in `convex/lib/functions.ts`, each declaring the action it needs, and check each record with `ctx.authorize`. Only that file imports from `_generated/server`. `authorization.md` in this folder is the reference build: the catalog and its built-in policies, the viewer and its grants, the builders, the access-change function, custom and personal policies, tokens, and the tests. Read it before adding a permission, a policy, a builder, or a public function to an app with sign-in.
 - Server components and server actions call Convex through `fetchAuthQuery`, `fetchAuthMutation`, `fetchAuthAction`, and `preloadAuthQuery` from `src/lib/auth-server.ts`, which carry the session's token. The Convex function still runs its own checks.
 - Server-to-server work uses `internalQuery`, `internalMutation`, and `internalAction`.
 
@@ -72,10 +72,11 @@ convex/
 ├── auth.config.ts            # providers: [getAuthConfigProvider()]
 ├── auth.ts                   # authComponent, createAuth, triggers
 ├── http.ts                   # authComponent.registerRoutes(http, createAuth)
-├── lib/permissions.ts        # The catalog: permissions and the roles that hold them
-├── lib/viewer.ts             # requireUser, requireViewer, authorize
+├── lib/permissions.ts        # The catalog: permissions and the built-in policies
+├── lib/viewer.ts             # requireUser, requireViewer, grants, authorize
+├── lib/access.ts             # The access-change guard, the one way access changes
 ├── lib/functions.ts          # Gateway builders, the only importer of _generated/server
-├── authorization.test.ts     # Coverage and the role matrix
+├── authorization.test.ts     # Coverage, the access matrix, and the property test
 ├── {domain}/
 │   ├── queries.ts            # Public queries
 │   ├── mutations.ts          # Public mutations
@@ -106,7 +107,7 @@ export async function requireUser(ctx: QueryCtx | MutationCtx): Promise<Doc<"use
 }
 ```
 
-An app with roles adds `requireViewer` and `authorize` beside it, as `authorization.md` shows. An app where each user sees only their own rows checks `record.userId === ctx.user._id` and answers not found otherwise.
+An app where people hold different access adds `requireViewer` and `authorize` beside it, as `authorization.md` shows. An app where each user sees only their own rows checks `record.userId === ctx.user._id` and answers not found otherwise.
 
 ## Frontend
 
@@ -164,6 +165,7 @@ const active = goals?.filter((goal) => goal.status === "active");
 `convex/authorization.test.ts`, as `authorization.md` describes, covers every public function:
 1. A signed-out call is refused.
 2. A stranger, a suspended member, and a member of another workspace get not found.
-3. Each role gets exactly what the catalog grants.
+3. Each built-in policy gets exactly what the catalog grants. With custom and personal policies, so do a custom policy, a personal policy, a record-limited grant, and an ended grant.
 4. A session that was signed out or expired is refused.
 5. A public function built outside the gateway, or missing from the test's table, fails the test.
+6. A property test shows that no sequence of access changes gives anyone a permission their granter lacked.
