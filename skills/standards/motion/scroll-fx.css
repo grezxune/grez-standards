@@ -1,0 +1,136 @@
+/*
+ * Scroll scenes, for the theme CSS (globals.css). Paste the base rule into
+ * @layer base and the rest into @layer components.
+ *
+ * A scene's trip through the window drives the effects inside it. The browser
+ * runs them on the compositor, so they follow a touch scroll exactly and never
+ * wait for a script. A scene names its view timeline --scene, and each effect
+ * follows the nearest scene up the tree. The inset is 0, so the page's
+ * scroll-padding never shifts a scene.
+ *
+ * A view timeline follows the scene's nearest scrolling ancestor, and
+ * overflow: hidden makes one. Between a scene and the page, crop with
+ * overflow: clip. Browsers without scroll-driven animations show each effect
+ * at rest. Effects take their values from --fx-* properties (scroll-fx.ts).
+ */
+
+@layer base {
+  /* The window's height for the page's flow. ScreenLock pins it on touch screens. */
+  html {
+    --screen: 100svh;
+  }
+}
+
+@layer components {
+  .fx-slide {
+    transform: translateX(var(--fx-rest, 0));
+  }
+  @supports (animation-timeline: view()) {
+    .scroll-scene {
+      view-timeline: --scene block;
+      view-timeline-inset: 0px;
+    }
+    /* Measured against a line 60% of the way down the window. */
+    .scroll-scene-line {
+      view-timeline-inset: 60% 40%;
+    }
+    .fx-drift,
+    .fx-slide,
+    .fx-fade,
+    .fx-rise,
+    .fx-fill,
+    .fx-pan {
+      animation-duration: auto;
+      animation-timing-function: linear;
+      animation-fill-mode: both;
+      animation-timeline: --scene;
+      animation-range: cover 0% cover 100%;
+    }
+    /* Moves from --fx-from to --fx-to while the scene crosses the window. */
+    .fx-drift {
+      animation-name: fx-drift;
+    }
+    /* Slides sideways from --fx-from to --fx-to. Rests at --fx-rest. */
+    .fx-slide {
+      animation-name: fx-slide;
+    }
+    /* Fades in between --fx-start and --fx-end of the scene's trip. */
+    .fx-fade {
+      animation-name: fx-fade;
+      animation-range: cover var(--fx-start, 0%) cover var(--fx-end, 100%);
+    }
+    /* Rises into place while the scene enters from below. */
+    .fx-rise {
+      animation-name: fx-rise;
+      animation-range: entry 0% entry 100%;
+    }
+    /* Fills from its top edge, such as a progress line beside steps. */
+    .fx-fill {
+      animation-name: fx-fill;
+    }
+    /* Pans sideways by --fx-pan while its pinned scene holds the window. */
+    .fx-pan {
+      animation-name: fx-pan;
+      animation-range: contain 0% contain 100%;
+    }
+    /* Under reduced motion nothing travels. The fades stay. */
+    @media (prefers-reduced-motion: reduce) {
+      .fx-drift,
+      .fx-slide,
+      .fx-fill,
+      .fx-pan {
+        animation-name: none;
+      }
+      .fx-rise {
+        animation-name: fx-fade;
+      }
+    }
+  }
+  @keyframes fx-drift {
+    from {
+      transform: translateY(var(--fx-from, 0));
+    }
+    to {
+      transform: translateY(var(--fx-to, 0));
+    }
+  }
+  @keyframes fx-slide {
+    from {
+      transform: translateX(var(--fx-from, 0));
+    }
+    to {
+      transform: translateX(var(--fx-to, 0));
+    }
+  }
+  @keyframes fx-fade {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes fx-rise {
+    from {
+      transform: translateY(45%);
+      opacity: 0;
+    }
+    to {
+      transform: none;
+      opacity: 1;
+    }
+  }
+  @keyframes fx-fill {
+    from {
+      transform: scaleY(0);
+    }
+    to {
+      transform: none;
+    }
+  }
+  @keyframes fx-pan {
+    to {
+      transform: translateX(calc(var(--fx-pan, 0px) * -1));
+    }
+  }
+}

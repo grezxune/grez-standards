@@ -23,6 +23,7 @@ The marker names the block's parts. Everything outside the block belongs to the 
 |---|---|
 | `next` | The repo has a Next.js app. |
 | `ui` | The repo has UI. |
+| `motion` | The app animates as the page scrolls, or reveals content as it scrolls into view. |
 | `install` | The app offers to install itself on the home screen. |
 | `rebuild` | The site replaces a client's old site. |
 | `authorization` | People sign in and hold more than one role, in the app or inside a shared record such as a team, workspace, or league. |
