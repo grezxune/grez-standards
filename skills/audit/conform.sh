@@ -922,6 +922,33 @@ if carries git; then
   else
     emit FAIL git.changelog "no CHANGELOG.md at the root"
   fi
+
+  # The repo's version: the root package.json, or a monorepo app's. 0.0.0 is
+  # a workspace package's placeholder, not a version.
+  { grep -xE 'package\.json|apps/[^/]+/package\.json' "$tmp/files" || true; } > "$tmp/pkgs"
+  : > "$tmp/versions"
+  while IFS= read -r f; do
+    v="$(json "$f" 'd.version')"
+    [ -z "$v" ] || [ "$v" = 0.0.0 ] || printf '%s %s\n' "$v" "$f" >> "$tmp/versions"
+  done < "$tmp/pkgs"
+  top=""
+  if has CHANGELOG.md; then
+    top="$(grep -m1 -E '^## ' CHANGELOG.md | sed -E 's/^## +//' || true)"
+  fi
+  top_version="$(printf '%s' "$top" | grep -oE '^v?[0-9]+\.[0-9]+\.[0-9]+' | sed 's/^v//' || true)"
+  if [ ! -s "$tmp/pkgs" ]; then
+    emit SKIP git.version "no package.json"
+  elif [ ! -s "$tmp/versions" ]; then
+    emit FAIL git.version "no package.json sets a version"
+  elif ! has CHANGELOG.md; then
+    emit FAIL git.version "no CHANGELOG.md to name the version"
+  elif [ -z "$top_version" ]; then
+    emit FAIL git.version "the top heading of CHANGELOG.md names no version: ${top:-none}"
+  elif match="$(awk -v v="$top_version" '$1 == v { print $2; exit }' "$tmp/versions")" && [ -n "$match" ]; then
+    emit PASS git.version "$top_version in CHANGELOG.md and $match"
+  else
+    emit FAIL git.version "CHANGELOG.md's top heading names $top_version, and $(awk '{ print $2 " says " $1 }' "$tmp/versions" | paths)"
+  fi
 fi
 
 # writing
