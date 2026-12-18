@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.4.0 (2026-12-17)
+
+A new `rebuild` part for sites that replace a client's old site. A rebuild's link preview showed the old site, because its share image pointed at the client's domain, which still served the old site. Only a repo that rebuilds a client's site needs the part. Add it with `grez sync . --add-part rebuild`, then copy the reference build.
+
+- The `rebuild` part keeps a rebuild from showing, loading, linking to, or pointing share tags at the old site. Every image, font, video, and file is downloaded into the repo and served by the app, and nothing loads from the old site's builder hosts, such as `wixstatic.com`, or from any other host.
+- Every absolute URL, from `metadataBase` and `og:image` to the sitemap and structured data, starts with `SITE_ORIGIN`: `https://` plus `VERCEL_PROJECT_PRODUCTION_URL` on Vercel, and localhost elsewhere. No source file holds a URL on the client's domain while it points at the old site.
+- The client's domain joins the Vercel project in the same step that moves its DNS. Vercel's production URL is the project's shortest production domain, so a domain added early would become `SITE_ORIGIN` while it still serves the old site.
+- The CSP keeps `img-src` to `'self' data: blob:`, `font-src` to `'self' data:`, and `media-src` to `'self'`.
+- `own-assets.test.ts` fails the build on the old site's hosts and on content loaded from another host. `skills/standards/rebuild/` holds it, `site-origin.ts`, and `site-origin.test.ts` as the reference build.
+- `conform.sh` checks a project with the part for builder hosts in its source, a fixed `metadataBase`, a missing `own-assets.test.ts`, and a CSP that lets images, fonts, or media load from another host. The audit's design rubric reads those checks.
+
 ## 2.3.0 (2026-12-15)
 
 Four lessons from reviewing pull requests that contributors built by directing an agent in plain words. Each one showed up in more than one pull request, or once with a high cost. No project needs code changes for this version.

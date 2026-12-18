@@ -1,0 +1,9 @@
+## Site rebuilds
+
+A rebuild replaces a client's old site. It never shows, loads, links to, or points share tags at that site. Until the client's domain points at the new app, the domain still serves the old site, so a URL on it sends visitors, crawlers, and link previews there. The old site's hosts are that domain and the hosts its site builder serves files from, such as `wixstatic.com`, `parastorage.com`, and `filesusr.com` for Wix.
+
+- **Assets.** Every image, font, video, and file is downloaded into the repo and served by the app. The app hotlinks none of the old site's hosts, and loads no content from any other host.
+- **Absolute URLs.** `metadataBase`, canonical links, `og:image`, `og:url`, the sitemap, `robots.txt`, and structured data start with `SITE_ORIGIN`, the origin of the domain that serves the app. On Vercel it is `https://` plus `VERCEL_PROJECT_PRODUCTION_URL`, with localhost as the fallback. No source file holds a URL on the client's domain while that domain points at the old site. An email address on it is fine.
+- **Domain switch.** Add the client's domain to the Vercel project in the same step that points its DNS at Vercel. `VERCEL_PROJECT_PRODUCTION_URL` is the project's shortest production domain, so a client domain added early can become `SITE_ORIGIN` while it still serves the old site.
+- **CSP.** `img-src` is `'self' data: blob:`, `font-src` is `'self' data:`, and `media-src` is `'self'`.
+- **Tests.** `own-assets.test.ts` reads every source, style, and public file in the app. It fails on any of the old site's hosts, on an image, video, font, or stylesheet loaded from another host, and on `images.remotePatterns` in `next.config`. It runs in the build's checks, so a hotlink fails the deploy. `site-origin.test.ts` covers `SITE_ORIGIN` with and without the Vercel variable. The reference build is `skills/standards/rebuild/` in https://github.com/grezxune/grez-standards.
