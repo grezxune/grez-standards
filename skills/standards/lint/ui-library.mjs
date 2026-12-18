@@ -22,6 +22,10 @@
  *   importPaths     More no-restricted-imports paths for screens.
  *   importPatterns  More no-restricted-imports patterns for screens, such as ["@radix-ui/*"].
  *   message         What a failing line says. Name the library and /dev/ui.
+ *   motion          true in an app that animates with motion (motion/react or framer-motion),
+ *                   with the motion part. Every file, the library included, then draws with `m`
+ *                   inside LazyMotion, drives scroll effects with CSS instead of useTransform,
+ *                   and animates a transform string instead of the x, y, scale, and rotate keys.
  *
  * ESLint replaces a rule's options instead of merging them, so a restriction
  * the project adds for screens goes in these options, not in a later config.
@@ -31,6 +35,29 @@ const MESSAGE =
   "Styles live only in the component library. Build this from library components with named options (see /dev/ui), or add a variant or a new component to the library with its demo.";
 
 const DIALOG_MESSAGE = "Browser dialogs break the theme and focus. Use the branded modal from the component library.";
+
+/** motion's imports that the motion part refuses, in each package it ships as. */
+const MOTION_IMPORTS = ["motion/react", "framer-motion"].flatMap((name) => [
+  {
+    name,
+    importNames: ["motion"],
+    message: "Draw with `m` inside LazyMotion, which loads motion's features after the page shows.",
+  },
+  {
+    name,
+    importNames: ["useTransform"],
+    message:
+      "Drive a scroll effect with a CSS scroll-driven animation. useTransform runs on the main thread and trails a touch scroll.",
+  },
+]);
+
+/** motion's positional keys, which it runs on the main thread. */
+const MOTION_KEYS = {
+  selector:
+    "JSXAttribute[name.name=/^(initial|animate|exit|variants|whileInView|whileHover|whileTap|whileFocus|whileDrag)$/] Property[key.name=/^(x|y|z|scale|scaleX|scaleY|rotate|rotateX|rotateY|rotateZ|skew|skewX|skewY)$/]",
+  message:
+    'motion runs x, y, scale, and rotate on the main thread. Animate a transform string, such as transform: "translateY(24px)", with useMove().',
+};
 
 /** Class helpers that only the library may call. */
 const CLASS_HELPERS = ["clsx", "classnames", "tailwind-merge", "class-variance-authority"];
@@ -44,10 +71,13 @@ export function uiLibrary({
   importPaths = [],
   importPatterns = [],
   message = MESSAGE,
+  motion = false,
 } = {}) {
   const at = (glob) => (src ? `${src}/${glob}` : glob);
   const owners = [...library, ...exempt].map(at);
   const tests = [at("**/*.test.{ts,tsx}"), at("**/*.spec.{ts,tsx}")];
+  const motionImports = motion ? MOTION_IMPORTS : [];
+  const motionSyntax = motion ? [MOTION_KEYS] : [];
   const noStyleProps = [
     { propName: "className", message },
     { propName: "style", message },
@@ -71,6 +101,7 @@ export function uiLibrary({
             selector: "JSXAttribute > Literal[value=/#[0-9a-fA-F]{3,8}\\b|rgba?\\(|hsla?\\(/]",
             message: `Colors are tokens. ${message}`,
           },
+          ...motionSyntax,
           ...syntax,
         ],
       },
@@ -83,12 +114,34 @@ export function uiLibrary({
         "no-restricted-imports": [
           "error",
           {
-            paths: [...[...CLASS_HELPERS, ...helpers].map((name) => ({ name, message })), ...importPaths],
+            paths: [
+              ...[...CLASS_HELPERS, ...helpers].map((name) => ({ name, message })),
+              ...motionImports,
+              ...importPaths,
+            ],
             patterns: [{ group: ["*.css", "**/*.css"], message }, ...importPatterns],
           },
         ],
       },
     },
+    ...(motion
+      ? [
+          {
+            // The library and the root layout sit outside the rules above, so
+            // motion's own limits reach them here.
+            files: [...owners, at("app/layout.tsx")],
+            ignores: tests,
+            rules: {
+              "no-restricted-imports": ["error", { paths: MOTION_IMPORTS }],
+            },
+          },
+          {
+            files: owners,
+            ignores: tests,
+            rules: { "no-restricted-syntax": ["error", MOTION_KEYS] },
+          },
+        ]
+      : []),
     {
       // Every app, the library included.
       files: [at("**/*.{ts,tsx}")],

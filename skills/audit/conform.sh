@@ -29,7 +29,7 @@ usage() {
 }
 
 # The parts sync.sh knows, in its order, and the ones every project carries.
-known="quality next code ui install rebuild security authorization deploy git writing prds convex"
+known="quality next code ui motion install rebuild security authorization deploy git writing prds convex"
 always="quality code security git writing"
 
 parts_arg=""
@@ -521,6 +521,74 @@ if carries install; then
     emit PASS install.standalone "display-mode: standalone checked in $(paths < "$tmp/standalone")"
   else
     emit FAIL install.standalone "no source file checks display-mode: standalone"
+  fi
+fi
+
+# motion
+if carries motion; then
+  # Source that runs in the app. Lint configs name motion's hooks on purpose.
+  awk '/(^|\/)eslint\.config\.[cm]?[jt]s$/ || /(^|\/)eslint\// { next } { print }' "$tmp/code" > "$tmp/motion-code"
+
+  { grep -E '(^|/)eslint\.config\.[cm]?[jt]s$' "$tmp/files" || true; } > "$tmp/eslint-configs"
+  narrow "$tmp/eslint-configs" "$tmp/ui-lint" 'uiLibrary('
+  grep_in "$tmp/ui-lint" -LE 'motion[[:space:]]*:[[:space:]]*true' | sort -u > "$tmp/no-motion-lint"
+  if [ ! -s "$tmp/ui-lint" ]; then
+    emit FAIL motion.lint "no eslint config spreads uiLibrary()"
+  elif [ -s "$tmp/no-motion-lint" ]; then
+    emit FAIL motion.lint "uiLibrary() without motion: true in $(paths < "$tmp/no-motion-lint")"
+  else
+    emit PASS motion.lint "uiLibrary({ motion: true }) in $(paths < "$tmp/ui-lint")"
+  fi
+
+  narrow "$tmp/motion-code" "$tmp/transform-maybe" useTransform
+  grep_in "$tmp/transform-maybe" -lE 'useTransform[[:space:]]*[(<]' | sort -u > "$tmp/use-transform"
+  if [ -s "$tmp/use-transform" ]; then
+    emit FAIL motion.scroll-css "useTransform drives an effect on the main thread in $(paths < "$tmp/use-transform")"
+  else
+    emit PASS motion.scroll-css "no useTransform in $(count < "$tmp/motion-code") source file(s)"
+  fi
+
+  # A reveal that waits for a share of its element.
+  narrow "$tmp/motion-code" "$tmp/view-files" whileInView useInView viewport
+  grep_in "$tmp/view-files" -nE 'amount[[:space:]]*:[[:space:]]*(0?\.[0-9]+|1)([^0-9.]|$)' |
+    awk -F: '{ print $1 ":" $2 }' > "$tmp/view-share"
+  if [ -s "$tmp/view-share" ]; then
+    emit FAIL motion.view-share "a reveal waits for a share of its element at $(paths < "$tmp/view-share")"
+  else
+    emit PASS motion.view-share "no reveal waits for a share of its element"
+  fi
+
+  # Window units in the page's flow. ScreenLock's own probe measures svh.
+  narrow "$tmp/motion-code" "$tmp/vh-maybe" vh h-screen
+  grep_in "$tmp/vh-maybe" -lE '(min-|max-)?h-(screen|svh|dvh|lvh)([^A-Za-z0-9-]|$)|[0-9.]+(s|d|l)?vh([^A-Za-z]|$)' |
+    sort -u > "$tmp/vh-files"
+  narrow "$tmp/vh-files" "$tmp/vh-lock" '--screen'
+  grep -vxF -f "$tmp/vh-lock" "$tmp/vh-files" > "$tmp/vh-left" || true
+  if [ -s "$tmp/vh-left" ]; then
+    emit WARN motion.window-units "svh, dvh, or vh in $(paths < "$tmp/vh-left"): each one sizes a fixed or sticky piece, and the page's flow uses --screen"
+  else
+    emit PASS motion.window-units "no svh, dvh, or vh outside the screen lock"
+  fi
+
+  narrow "$tmp/motion-code" "$tmp/screen-lock" '--screen'
+  if [ -s "$tmp/screen-lock" ]; then
+    emit PASS motion.screen-lock "--screen in $(paths < "$tmp/screen-lock")"
+  else
+    emit FAIL motion.screen-lock "no source pins --screen on touch screens"
+  fi
+
+  { grep -E '(^|/)reveals\.(test|spec)\.[cm]?[jt]sx?$' "$tmp/files" || true; } > "$tmp/reveals-test"
+  narrow "$tmp/motion-code" "$tmp/scenes" scroll-scene
+  { grep -E '(^|/)scroll-fx\.(test|spec)\.[cm]?[jt]sx?$' "$tmp/files" || true; } > "$tmp/scenes-test"
+  problems=""
+  [ -s "$tmp/reveals-test" ] || problems="no reveals.test.ts"
+  if [ -s "$tmp/scenes" ] && [ ! -s "$tmp/scenes-test" ]; then
+    problems="${problems:+$problems; }scroll scenes in $(paths < "$tmp/scenes") and no scroll-fx.test.ts"
+  fi
+  if [ -n "$problems" ]; then
+    emit FAIL motion.tests "$problems"
+  else
+    emit PASS motion.tests "$(cat "$tmp/reveals-test" "$tmp/scenes-test" | paths)"
   fi
 fi
 

@@ -47,6 +47,7 @@ skills/sync-rules/sync.sh --check ~/code/your-app    # lists what is missing or 
 | `quality`, `code`, `security`, `git`, `writing` | Every repo |
 | `next` | A repo with a Next.js app |
 | `ui` | A repo with UI. Brings the lint file too. |
+| `motion` | An app that animates as the page scrolls. Turns on the lint file's motion limits. |
 | `install` | An app that offers to install itself on the home screen |
 | `rebuild` | A site that replaces a client's old site |
 | `authorization` | An app where people hold more than one role |
@@ -91,6 +92,10 @@ To roll a version out now instead, `grez sync --all --pr` opens a pull request, 
 ### Authorization
 
 Apps where people hold roles carry the `authorization` part. Code checks a named permission from one catalog, never a role. Every public function goes through gateway builders that declare the action it needs, and a matrix test calls every function as each role. [`skills/convex/authorization.md`](skills/convex/authorization.md) is the reference build in Convex.
+
+### Motion
+
+Apps that animate as the page scrolls carry the `motion` part, so motion follows a touch scroll exactly and never leaves a phone's screen blank. Scroll-linked effects are CSS scroll-driven animations, timed animations move `transform` and `opacity`, reveals start a tenth of the window into view whatever the element's height, and nothing in the page's flow is sized from `svh`, `dvh`, or `vh`. [`skills/standards/motion/`](skills/standards/motion) is the reference build. `uiLibrary({ motion: true })` refuses main-thread motion, `conform.sh` checks the lint, the reveal trigger, the window units, the screen lock, and the tests, and [`phone-check.mjs`](skills/standards/motion/phone-check.mjs) touch-scrolls each page on a slowed phone and fails on what makes motion feel broken there.
 
 ### Install banner
 
@@ -166,6 +171,7 @@ To uninstall, delete the links.
 skills/                    one folder per skill
 skills/standards/rules/    the shared rules, one file per part
 skills/standards/lint/     the UI lint file every repo with the ui part gets
+skills/standards/motion/   the reference build and phone check for the motion part
 skills/standards/rebuild/  the reference build for the rebuild part
 VERSION                    the rules version every synced block names
 bin/grez                   tracks projects, checks a repo on a visit, syncs, and audits

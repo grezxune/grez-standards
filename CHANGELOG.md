@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.6.0 (2026-12-18)
+
+A new `motion` part for apps that animate as the page scrolls. On a client site, effects that looked smooth on a desktop trailed the thumb on an Android phone, the hero photo zoomed when the address bar hid, and a stacked list of photo panels left a whole screen blank while it waited to reveal. Only an app with scroll motion needs the part. Add it with `grez sync . --add-part motion`, then copy the reference build.
+
+- The `motion` part makes every scroll-linked effect a CSS scroll-driven animation, which the browser runs on the compositor. A script reads the scroll only to flip a state, such as hiding the header.
+- Timed animations move `transform`, `opacity`, and `clip-path`. With motion, they pass a `transform` string through `useMove()`, since motion runs its `x`, `y`, `scale`, and `rotate` keys on the main thread. Elements draw with `m` inside `LazyMotion`, and first-screen entrances are CSS keyframes.
+- A reveal starts once its element's top edge is a tenth of the window into view, whatever the element's height, through one shared `VIEW`. Each item of a list that stacks on phones watches the viewport itself, `rowStagger()` delays only items in one row, and curtains over large areas ease out.
+- Nothing in the page's flow is sized from `svh`, `dvh`, or `vh`. `ScreenLock` pins `--screen` in pixels on touch screens. The header keeps one height, hides only after a steady scroll, and skips its blur on touch screens.
+- `skills/standards/motion/` holds the reference build: `motion-tokens.ts`, `screen-lock.tsx`, `scroll-fx.ts` and `scroll-fx.css`, `reveals.test.ts`, `scroll-fx.test.ts`, and `phone-check.mjs`. The phone check touch-scrolls each page on a slowed Android phone and fails on repeated script writes, long frames, layout shift, screens left blank after a swipe, and resizes when the address bar hides.
+- `uiLibrary()` takes `motion: true`, which refuses `motion`, `useTransform`, and motion's positional keys in every file, the library included.
+- `conform.sh` checks a project with the part for the lint option, `useTransform`, reveals that wait for a share of their element, window units, the screen lock, and the two tests. The audit's performance rubric reads those checks and the phone check.
+
 ## 2.5.0 (2026-12-17)
 
 Every pull request now bumps the app's version, so each build an app ships says which one it is. Before this, the `git` part asked for a changelog entry only for meaningful changes, and apps kept one version across many changes.
