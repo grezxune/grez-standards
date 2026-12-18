@@ -29,7 +29,7 @@ usage() {
 }
 
 # The parts sync.sh knows, in its order, and the ones every project carries.
-known="quality next code ui install security authorization deploy git writing prds convex"
+known="quality next code ui install rebuild security authorization deploy git writing prds convex"
 always="quality code security git writing"
 
 parts_arg=""
@@ -521,6 +521,62 @@ if carries install; then
     emit PASS install.standalone "display-mode: standalone checked in $(paths < "$tmp/standalone")"
   else
     emit FAIL install.standalone "no source file checks display-mode: standalone"
+  fi
+fi
+
+# rebuild
+if carries rebuild; then
+  q="[\"'\`]"
+  # Source, styles, and public files. Tests and markdown name the old hosts on
+  # purpose, so they stay out.
+  { cat "$tmp/code"; { grep -E '\.(css|scss|html?|svg|json|txt|xml|mdx|webmanifest)$' "$tmp/files" || true; } | { grep -vE "$test_re" || true; }; } > "$tmp/site-files"
+  # Hosts that site builders serve a site's files from. The client's own
+  # domain differs per project, so the project's own-assets test checks it.
+  narrow "$tmp/site-files" "$tmp/builder-files" wix parastorage filesusr squarespace sqspcdn wsimg weebly editmysite webflow website-files cdn.shopify.com wordpress.com wp.com
+  grep_in "$tmp/builder-files" -lE '(^|[^A-Za-z0-9-])(wix|wixstatic|wixsite|parastorage|filesusr|squarespace|squarespace-cdn|sqspcdn|wsimg|weebly|editmysite|webflow|website-files|wordpress|wp)\.com([^A-Za-z0-9-]|$)|cdn\.shopify\.com' | sort -u > "$tmp/builder-hosts"
+  if [ -s "$tmp/builder-hosts" ]; then
+    emit FAIL rebuild.old-hosts "a site builder's host in $(paths < "$tmp/builder-hosts")"
+  else
+    emit PASS rebuild.old-hosts "no site builder's host in $(count < "$tmp/site-files") source file(s)"
+  fi
+
+  narrow "$tmp/code" "$tmp/origin" VERCEL_PROJECT_PRODUCTION_URL
+  narrow "$tmp/code" "$tmp/metadata-base" metadataBase
+  grep_in "$tmp/metadata-base" -lE "metadataBase[[:space:]]*:[[:space:]]*new URL\([[:space:]]*${q}https?://[^\$]" | sort -u > "$tmp/fixed-base"
+  if [ -s "$tmp/fixed-base" ]; then
+    emit FAIL rebuild.origin "metadataBase is a fixed URL in $(paths < "$tmp/fixed-base")"
+  elif [ -s "$tmp/origin" ]; then
+    emit PASS rebuild.origin "VERCEL_PROJECT_PRODUCTION_URL read in $(paths < "$tmp/origin")"
+  else
+    emit FAIL rebuild.origin "no source file reads VERCEL_PROJECT_PRODUCTION_URL"
+  fi
+
+  { grep -E '(^|/)own-assets\.(test|spec)\.[cm]?[jt]sx?$' "$tmp/files" || true; } > "$tmp/own-assets"
+  if [ -s "$tmp/own-assets" ]; then
+    emit PASS rebuild.test "$(paths < "$tmp/own-assets")"
+  else
+    emit FAIL rebuild.test "no own-assets.test.ts"
+  fi
+
+  # Each source in img-src, font-src, and media-src, wherever a CSP is built.
+  { cat "$tmp/code"; grep -E '(^|/)vercel\.json$' "$tmp/files" || true; } > "$tmp/csp-sources"
+  narrow "$tmp/csp-sources" "$tmp/csp-files" img-src
+  if [ ! -s "$tmp/csp-files" ]; then
+    emit FAIL rebuild.csp "no Content-Security-Policy sets img-src"
+  else
+    grep_in "$tmp/csp-files" -oE "(img|font|media)-src[^;\"\`]*" | awk -v sq="'" '
+      { i = index($0, ":"); f = substr($0, 1, i - 1); n = split(substr($0, i + 1), t, /[[:space:]]+/)
+        for (k = 2; k <= n; k++) {
+          if (t[k] == "") continue
+          ok = t[k] == sq "self" sq
+          if (t[1] == "img-src" && (t[k] == "data:" || t[k] == "blob:")) ok = 1
+          if (t[1] == "font-src" && t[k] == "data:") ok = 1
+          if (!ok) print f ": " t[1] " " t[k] } }' | sort -u > "$tmp/csp-extra"
+    if [ -s "$tmp/csp-extra" ]; then
+      emit FAIL rebuild.csp "$(awk 'NF { s = s (s == "" ? "" : "; ") $0 } END { print s }' "$tmp/csp-extra")"
+    else
+      emit PASS rebuild.csp "img-src, font-src, and media-src load nothing from another host in $(paths < "$tmp/csp-files")"
+    fi
   fi
 fi
 

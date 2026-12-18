@@ -48,6 +48,7 @@ skills/sync-rules/sync.sh --check ~/code/your-app    # lists what is missing or 
 | `next` | A repo with a Next.js app |
 | `ui` | A repo with UI. Brings the lint file too. |
 | `install` | An app that offers to install itself on the home screen |
+| `rebuild` | A site that replaces a client's old site |
 | `authorization` | An app where people hold more than one role |
 | `deploy` | A repo that deploys to Vercel |
 | `prds` | A repo with `prds/` |
@@ -94,6 +95,10 @@ Apps where people hold roles carry the `authorization` part. Code checks a named
 ### Install banner
 
 Apps that offer to install themselves on the home screen carry the `install` part. It sets when the banner shows, how it backs off, and what the manifest holds, so every app asks the same way. The [`install-banner`](skills/install-banner/SKILL.md) skill is the reference build, and `conform.sh` checks the manifest, the iOS icon, and the captured install event.
+
+### Site rebuilds
+
+Sites that replace a client's old site carry the `rebuild` part. Until the client's domain moves to the new app, it still serves the old site, so the app never loads, links to, or shares a URL on it. Every asset lives in the repo, every absolute URL starts with the domain that serves the app, and a source test fails the build on the old site's hosts. [`skills/standards/rebuild/`](skills/standards/rebuild) is the reference build, and `conform.sh` checks the hosts, the origin, the test, and the CSP.
 
 ### The quality bar
 
@@ -161,6 +166,7 @@ To uninstall, delete the links.
 skills/                    one folder per skill
 skills/standards/rules/    the shared rules, one file per part
 skills/standards/lint/     the UI lint file every repo with the ui part gets
+skills/standards/rebuild/  the reference build for the rebuild part
 VERSION                    the rules version every synced block names
 bin/grez                   tracks projects, checks a repo on a visit, syncs, and audits
 cli/                       the grez commands
