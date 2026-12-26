@@ -440,6 +440,13 @@ if carries ui; then
   else
     emit PASS ui.dialogs "no alert(), confirm() or prompt() in $(count < "$tmp/ui-code") source files"
   fi
+
+  { grep -E '(^|/)word-width\.(test|spec)\.[cm]?[jt]sx?$' "$tmp/files" || true; } > "$tmp/word-test"
+  if [ -s "$tmp/word-test" ]; then
+    emit PASS ui.words "$(paths < "$tmp/word-test")"
+  else
+    emit WARN ui.words "no word-width.test.ts, so nothing shows that headings keep words whole"
+  fi
 fi
 
 # install
