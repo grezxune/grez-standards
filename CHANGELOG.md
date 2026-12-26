@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.8.0 (2026-12-25)
+
+Headings keep their words whole. On a client site, a page title sized from the window sat in a narrow column, and the page let any word break, so "Diagnostics" ended with its last letter alone on a second line. The same thing happened on three pages, at widths nobody had opened.
+
+- The `ui` part sends every heading and every other line of display type through one library component. It sizes the type to its own column, so the longest word fits on one line.
+- `skills/standards/headings/` holds the reference build: `heading.tsx`, `word-width.ts` with its test, and `words-check.mjs`. The check opens every page at 12 widths and fails on a split word or a heading that leaves its box. `--measure` prints the letter widths of the app's own heading face.
+- `conform.sh` warns when a project with the part has no `word-width.test.ts`.
+
+On its next visit, an app with the part copies the reference build, puts in its own face's letter widths, moves its headings onto the component, and runs the check.
+
 ## 2.7.0 (2026-12-18)
 
 Access now comes from policies. A role is a built-in policy, a named set of permissions, and an app can add custom policies and one person's changes when owners need them. An app that gives each member one role still conforms and keeps its data as it is.
