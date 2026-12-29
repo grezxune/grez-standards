@@ -59,6 +59,12 @@ const MOTION_KEYS = {
     'motion runs x, y, scale, and rotate on the main thread. Animate a transform string, such as transform: "translateY(24px)", with useMove().',
 };
 
+/** A placeholder class with an opacity, such as placeholder:text-muted/70. */
+const FADED_PLACEHOLDER = ["Literal[value=", "TemplateElement[value.raw="].map((node) => ({
+  selector: `${node}/placeholder:(text-[^\\s\\u002F]+\\u002F|opacity-)/]`,
+  message: "A faded placeholder is hard to read. Use the muted text token at full strength, 4.5:1 on the field in both themes.",
+}));
+
 /** Class helpers that only the library may call. */
 const CLASS_HELPERS = ["clsx", "classnames", "tailwind-merge", "class-variance-authority"];
 
@@ -101,6 +107,7 @@ export function uiLibrary({
             selector: "JSXAttribute > Literal[value=/#[0-9a-fA-F]{3,8}\\b|rgba?\\(|hsla?\\(/]",
             message: `Colors are tokens. ${message}`,
           },
+          ...FADED_PLACEHOLDER,
           ...motionSyntax,
           ...syntax,
         ],
@@ -124,6 +131,12 @@ export function uiLibrary({
         ],
       },
     },
+    {
+      // The library draws the fields, and sits outside the rules above.
+      files: owners,
+      ignores: tests,
+      rules: { "no-restricted-syntax": ["error", ...FADED_PLACEHOLDER, ...motionSyntax] },
+    },
     ...(motion
       ? [
           {
@@ -134,11 +147,6 @@ export function uiLibrary({
             rules: {
               "no-restricted-imports": ["error", { paths: MOTION_IMPORTS }],
             },
-          },
-          {
-            files: owners,
-            ignores: tests,
-            rules: { "no-restricted-syntax": ["error", MOTION_KEYS] },
           },
         ]
       : []),
