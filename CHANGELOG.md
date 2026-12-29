@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.9.0 (2026-12-29)
+
+Placeholder text stays readable. A check of every app found eight with placeholders under 4.5:1, most of them a muted color faded to 70% or less.
+
+- The `ui` part sets the placeholder color once, on the shared field class, to the muted text token at full strength. It holds 4.5:1 on the field in both themes.
+- `ui-library.mjs` fails a faded placeholder class, such as `placeholder:text-muted/70`, in every file, the library included.
+
+On its next visit, an app with the part moves any faded placeholder to a solid token and measures it against the field in both themes.
+
 ## 2.8.0 (2026-12-25)
 
 Headings keep their words whole. On a client site, a page title sized from the window sat in a narrow column, and the page let any word break, so "Diagnostics" ended with its last letter alone on a second line. The same thing happened on three pages, at widths nobody had opened.
