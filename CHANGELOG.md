@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- The `new-project` skill makes the repo with `grez-new`, the command of the `grez-starter` kit, when the approved stack fits it: Next.js on Vercel, Convex or no database, and Better Auth or no sign-in. It maps the interview's answers to the kit's modules, runs without prompts, and says which files the kit made and which still need writing. Any other stack is still set up by hand.
+- The skill files each new repo in Grez Hub, as the kit's README says.
+- The skill sets up the repo before it writes `docs/stack.md` and the PRD, since the kit needs an empty folder. The interview also asks about an old site's domain, where contact messages go, and scroll motion.
+- The stack guide lists Grez CMS as the runner-up to Sanity.
+- `phone-check.mjs` measures the page by its body. The `<html>` element is always at least as tall as the window, so a page shorter than the window failed the address bar check every time.
+
 ## 2.9.0 (2026-12-29)
 
 Placeholder text stays readable. A check of every app found eight with placeholders under 4.5:1, most of them a muted color faded to 70% or less.

@@ -125,7 +125,7 @@ The [`audit`](skills/audit/SKILL.md) skill scores a whole app, or one branch bef
 | Skill | What it does | Loads |
 |---|---|---|
 | [`standards`](skills/standards/SKILL.md) | The default stack, and the code, UI, and security rules every project carries | When a repo has no `AGENTS.md` |
-| [`new-project`](skills/new-project/SKILL.md) | Interviews you about a new app, recommends a stack and layout for its use cases, and sets up the repo with its own copy of the rules | On its own |
+| [`new-project`](skills/new-project/SKILL.md) | Interviews you about a new app, recommends a stack and layout for its use cases, and sets up the repo with its own copy of the rules. Uses `grez-new`, from the `grez-starter` kit, when the stack fits it | On its own |
 | [`sync-rules`](skills/sync-rules/SKILL.md) | Copies the shared rules into a repo's `AGENTS.md` and keeps every copy current | On its own |
 | [`audit`](skills/audit/SKILL.md) | Scores an app 1 to 10 in six areas with evidence, then fixes or asks about every area below 9 | On its own |
 | [`prd`](skills/prd/SKILL.md) | PRD template, statuses, and how to build against one | When a repo has no `prds/README.md` |
