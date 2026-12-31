@@ -92,7 +92,8 @@ const FLOW_HEIGHTS = () => {
     for (const child of el.children) walk(child);
   };
   walk(document.body);
-  return { heights, page: document.documentElement.scrollHeight };
+  // The body, since <html> always reports at least the height of the window.
+  return { heights, page: document.body.scrollHeight };
 };
 
 const browser = await chromium.launch({

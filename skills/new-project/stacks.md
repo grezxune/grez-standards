@@ -52,7 +52,7 @@ Better Auth, with Google first. With Convex it runs inside Convex through `@conv
 
 ## Content
 
-Pages a non-developer edits, such as events, news, and marketing copy, come from Sanity, with Studio as its own app. Copy only developers change lives in the repo.
+Pages a non-developer edits, such as events, news, and marketing copy, come from Sanity, with Studio as its own app. Copy only developers change lives in the repo. **Grez CMS**, the starter kit's `cms` module, is the runner-up: the client edits pages in its Studio, and Grez Hub decides who may. Choose it once Grez CMS is open to that client.
 
 ## Payments
 
